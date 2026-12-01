@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Gipin
+Comment=화면 영역을 크롭해 리사이즈·투명도 조절이 가능한 플로팅 창으로 띄웁니다
+Exec=gipin
+Icon=dev.zidell.Gipin
+Terminal=false
+Categories=Utility;
+StartupNotify=false
+StartupWMClass=dev.zidell.Gipin
+X-KDE-DBUS-Restricted-Interfaces=org.kde.KWin.ScreenShot2

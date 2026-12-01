@@ -1,0 +1,78 @@
+# Gipin
+
+데스크톱 화면의 원하는 영역을 드래그해 즉시 독립된 플로팅 창으로 고정(pin)해 띄우는 경량 유틸리티입니다. C++20 + Qt 6 Widgets로 만들었으며 Linux(KDE Plasma 6 Wayland)를 중심으로 동작합니다.
+
+## 주요 기능
+
+- **즉시 크롭 & 원위치 플로팅**: 전체 화면 스냅샷 위에서 영역을 드래그해 놓는 즉시, 캡처된 위치와 보여지는 크기 그대로 독립된 플로팅 창을 띄웁니다.
+- **고속 캡처**: KDE Plasma 6에서는 `org.kde.KWin.ScreenShot2` D-Bus API로 raw 픽셀을 파이프로 직접 받아 zero-copy `QImage`로 렌더링합니다. 미지원 환경에서는 `spectacle`·`grim`·`screencapture`로 자동 폴백합니다.
+- **리사이즈 & 비율 자동 스냅**: 창 테두리·모서리 드래그로 자유롭게 크기를 조절할 수 있고, 리사이즈를 마치면 이미지 원본 비율에 딱 맞게 스냅되어 상단 제목표시줄이 좌우로 삐져나가지 않습니다.
+- **투명도 조절**: 상단 제목표시줄(32px)의 슬라이더 또는 투핑거 좌우 스크롤로 `15% ~ 100%` 사이에서 투명도를 부드럽게 조절할 수 있습니다.
+- **Hover 중앙 액션 버튼**: 창 위에 마우스를 올리면 이미지 정중앙에 `32×32px` 버튼 2개(클립보드 복사 / 지정 폴더 즉시 PNG 저장)가 나타납니다. Wayland에서는 `wl-copy`를 사용해 포커스 없이도 복사되고 창을 닫은 뒤에도 클립보드가 유지됩니다.
+- **다중 인스턴스**: 실행할 때마다 독립 프로세스로 뜨므로 플로팅 창을 여러 개 동시에 띄워 비교·참조할 수 있습니다.
+
+## 요구사항
+
+- C++20 컴파일러 (`g++` / `clang++`), CMake 3.20+, Ninja
+- Qt 6 (`Qt6Widgets`, `Qt6DBus`, 테스트 시 `Qt6Test`)
+- Linux Wayland 클립보드 유지 권장: `wl-clipboard` (`wl-copy`)
+
+## 빌드 및 설치
+
+```bash
+git clone https://github.com/zidell/gipin.git
+cd gipin
+./install.sh
+```
+
+`install.sh`는 `build-rel/gipin`을 Release 모드로 빌드하고 다음 경로에 설치한 뒤 KDE 서비스 캐시(`kbuildsycoca6`)를 갱신합니다.
+
+- `~/.local/bin/gipin`
+- `~/.local/share/applications/dev.zidell.Gipin.desktop`
+- `~/.local/share/icons/hicolor/scalable/apps/dev.zidell.Gipin.svg`
+
+## 실행
+
+```bash
+gipin                                        # 영역 크롭 후 플로팅
+gipin /path/to/image.png                     # 기존 이미지 파일 바로 플로팅
+gipin --opacity 0.75                         # 초기 투명도 지정 (0.15 ~ 1.0)
+gipin --geometry 640,372,820,568             # 초기 위치·크기 지정 (X,Y,W,H)
+gipin --screenshots-dir ~/Pictures/gipin     # 빠른 저장 폴더 지정
+```
+
+빠른 저장 폴더는 환경변수 `GIPIN_SCREENSHOTS_DIR`로도 지정할 수 있으며, 미지정 시 `~/ssh-storage/screenshots`를 사용합니다.
+
+## 조작법
+
+| 입력 | 동작 |
+| --- | --- |
+| 크롭 모드 드래그 놓기 | 선택 영역 즉시 플로팅 |
+| 크롭 모드 `Esc` / 우클릭 | 취소 |
+| 본체 또는 제목표시줄 드래그 | 창 이동 |
+| 테두리·모서리 드래그 | 창 리사이즈 (놓으면 원본 비율 자동 스냅) |
+| 투핑거 좌우 스크롤 / `Alt`·`Shift` + 휠 / `[` `]` | 투명도 조절 (`15% ~ 100%`) |
+| 투핑거 위아래 스크롤 / 마우스 휠 / `+` `-` | 부드러운 확대·축소 |
+| `1:1` 버튼 / `0` / `1` / 더블클릭 | 원본 크기 복원 |
+| Hover 중앙 왼쪽 버튼 / `Ctrl+C` | 클립보드에 이미지 복사 |
+| Hover 중앙 오른쪽 버튼 | 저장 폴더에 `gipin-YYYYMMDD-HHMMSS.png` 즉시 저장 |
+| `Ctrl+S` | 다른 이름으로 저장 다이얼로그 |
+| `×` 버튼 / `Esc` / `Ctrl+W` / `Q` | 현재 플로팅 창 닫기 |
+
+## KDE Plasma 6 Wayland 참고
+
+Wayland 프로토콜은 클라이언트가 스스로 항상 위(Keep Above)나 창 좌표를 강제하는 것을 제한합니다. KDE Plasma 6에서 최상의 사용감을 얻으려면 다음을 함께 설정하는 것을 권장합니다.
+
+- **전역 단축키**: KDE 시스템 설정 → 단축키에서 원하는 조합키(예: `Meta+Ctrl+Alt+C`)를 `Gipin` 실행에 연결
+- **KWin 창 규칙 (`kwinrulesrc`)**: `wmclass=dev.zidell.Gipin`에 대해 `Keep above: Force Yes`, `No titlebar and frame: Force Yes` 설정
+- **원위치 배치**: `FloatingPinWindow`는 창 생성 직후 초기 타이틀을 `Gipin@x,y,w,h` 형식으로 250ms 동안 노출하므로, KWin 스크립트에서 `windowAdded` 시 `frameGeometry`를 1회 배치하면 크롭한 자리에 정확히 겹쳐 띄울 수 있습니다.
+
+## 테스트
+
+```bash
+ctest --test-dir build-rel --output-on-failure
+```
+
+## 라이선스
+
+[GNU General Public License v3.0](LICENSE)

@@ -1,0 +1,134 @@
+#include "crop_overlay.hpp"
+#include "gipin_core.hpp"
+
+#include <QColor>
+#include <QFont>
+#include <QFontMetrics>
+#include <QKeySequence>
+#include <QMouseEvent>
+#include <QPainter>
+#include <QPen>
+#include <QShortcut>
+
+#include <algorithm>
+
+namespace gipin {
+
+CropOverlayWindow::CropOverlayWindow(
+    const QImage &screenshot,
+    const QRect &screenGeometry,
+    QWidget *parent)
+    : QWidget(parent),
+      screenshot_(screenshot),
+      screenGeometry_(screenGeometry) {
+    setWindowTitle(QStringLiteral("%1 Capture").arg(QString::fromLatin1(kAppName)));
+    setObjectName(QStringLiteral("GipinCropOverlay"));
+    setWindowFlags(Qt::Window | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint);
+    setCursor(Qt::CrossCursor);
+    setMouseTracking(true);
+    setGeometry(screenGeometry_);
+
+    auto *escShortcut = new QShortcut(QKeySequence(Qt::Key_Escape), this);
+    connect(escShortcut, &QShortcut::activated, this, &CropOverlayWindow::cancel);
+}
+
+QRect CropOverlayWindow::selectionRect() const {
+    if (!origin_.has_value() || !current_.has_value()) {
+        return {};
+    }
+    return QRect(*origin_, *current_).normalized().intersected(rect());
+}
+
+void CropOverlayWindow::cancel() {
+    hide();
+    emit cancelled();
+    close();
+}
+
+void CropOverlayWindow::paintEvent(QPaintEvent *) {
+    QPainter painter(this);
+    painter.setRenderHint(QPainter::Antialiasing, true);
+    painter.setRenderHint(QPainter::SmoothPixmapTransform, false);
+
+    painter.drawImage(rect(), screenshot_, screenshot_.rect());
+
+    const QRect sel = selectionRect();
+    const QColor dimColor(0, 0, 0, 105);
+
+    if (sel.isNull() || sel.width() < 2 || sel.height() < 2) {
+        painter.fillRect(rect(), dimColor);
+        return;
+    }
+
+    const QRect full = rect();
+    painter.fillRect(QRect(0, 0, full.width(), sel.top()), dimColor);
+    painter.fillRect(QRect(0, sel.bottom() + 1, full.width(), full.height() - sel.bottom() - 1), dimColor);
+    painter.fillRect(QRect(0, sel.top(), sel.left(), sel.height()), dimColor);
+    painter.fillRect(QRect(sel.right() + 1, sel.top(), full.width() - sel.right() - 1, sel.height()), dimColor);
+
+    painter.setPen(QPen(QColor(96, 165, 250, 240), 1.5));
+    painter.drawRect(QRectF(sel).adjusted(0.5, 0.5, -0.5, -0.5));
+
+    const QString badgeText = QStringLiteral("%1 × %2").arg(sel.width()).arg(sel.height());
+    const QFont font(QStringLiteral("monospace"), 9);
+    painter.setFont(font);
+    const QFontMetrics fm = painter.fontMetrics();
+    const int tw = fm.horizontalAdvance(badgeText) + 12;
+    const int th = fm.height() + 6;
+    const int bx = std::min(sel.left(), full.width() - tw - 4);
+    int by = sel.top() - th - 6;
+    if (by < 4) {
+        by = std::min(sel.bottom() + 6, full.height() - th - 4);
+    }
+    const QRect badgeRect(std::max(4, bx), std::max(4, by), tw, th);
+    painter.fillRect(badgeRect, QColor(20, 24, 31, 215));
+    painter.setPen(QColor(235, 242, 255));
+    painter.drawText(badgeRect, Qt::AlignCenter, badgeText);
+}
+
+void CropOverlayWindow::mousePressEvent(QMouseEvent *event) {
+    if (event->button() == Qt::RightButton) {
+        cancel();
+        return;
+    }
+    if (event->button() == Qt::LeftButton) {
+        dragging_ = true;
+        origin_ = event->position().toPoint();
+        current_ = origin_;
+        update();
+    }
+}
+
+void CropOverlayWindow::mouseMoveEvent(QMouseEvent *event) {
+    if (dragging_) {
+        current_ = event->position().toPoint();
+        update();
+    }
+}
+
+void CropOverlayWindow::mouseReleaseEvent(QMouseEvent *event) {
+    if (event->button() != Qt::LeftButton || !dragging_) {
+        return;
+    }
+    dragging_ = false;
+    current_ = event->position().toPoint();
+    const QRect sel = selectionRect();
+    if (sel.width() < kMinCropSize || sel.height() < kMinCropSize) {
+        origin_.reset();
+        current_.reset();
+        update();
+        return;
+    }
+
+    const QPixmap cropped = cropPixmapForLogicalRect(screenshot_, sel, size());
+    const QRect globalSel(
+        screenGeometry_.x() + sel.x(),
+        screenGeometry_.y() + sel.y(),
+        sel.width(),
+        sel.height());
+    emit regionSelected(cropped, globalSel);
+    hide();
+    close();
+}
+
+}  // namespace gipin
