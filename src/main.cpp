@@ -141,8 +141,7 @@ int main(int argc, char *argv[]) {
             window->setWindowIcon(icon);
         }
         window->show();
-        window->raise();
-        window->activateWindow();
+        gipin::forceActivatePlatformWindow(window);
     };
 
     QObject::connect(
@@ -166,10 +165,10 @@ int main(int argc, char *argv[]) {
 #elif defined(Q_OS_WIN)
     overlay->setGeometry(screenGeom);
     overlay->show();
-    overlay->raise();
-    overlay->activateWindow();
+    gipin::forceActivatePlatformWindow(overlay);
 #else
     overlay->showFullScreen();
+    gipin::forceActivatePlatformWindow(overlay);
 #endif
     return app.exec();
 }

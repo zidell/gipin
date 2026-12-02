@@ -18,6 +18,7 @@
 #include <utility>
 
 class QScreen;
+class QWidget;
 
 namespace gipin {
 
@@ -125,5 +126,6 @@ bool copyPixmapToClipboard(const QPixmap &pixmap);
 
 QIcon makeVectorIcon(const QString &kind, int size = 18, const QColor &color = QColor(245, 248, 255));
 QIcon loadAppIcon();
+void forceActivatePlatformWindow(QWidget *widget);
 
 }  // namespace gipin

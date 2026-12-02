@@ -216,7 +216,10 @@ private slots:
                 gotPm = pm;
                 gotRect = rect;
             });
-        overlayRect.captureActiveWindow();
+        overlayRect.show();
+        QCoreApplication::processEvents();
+        QTest::keyClick(&overlayRect, Qt::Key_Space);
+        QCoreApplication::processEvents();
         QCOMPARE(count, 1);
         QCOMPARE(gotPm.size(), QSize(640, 420));
         QCOMPARE(gotRect, std::optional<QRect>(QRect(120, 80, 640, 420)));
@@ -239,11 +242,29 @@ private slots:
                 gotImgPm = pm;
                 gotImgRect = rect;
             });
-        overlayImg.captureActiveWindow();
+        overlayImg.show();
+        QCoreApplication::processEvents();
+        QTest::keyClick(&overlayImg, Qt::Key_Space);
+        QCoreApplication::processEvents();
         QCOMPARE(imgCount, 1);
         QCOMPARE(gotImgPm.size(), QSize(500, 320));
         QCOMPARE(gotImgPm.devicePixelRatio(), 2.0);
         QVERIFY(!gotImgRect.has_value());
+    }
+
+    void ctrlWClosesFloatingWindow() {
+        QPixmap pm(300, 200);
+        pm.fill(QColor(50, 90, 150));
+        gipin::FloatingPinWindow win(pm, 1.0, std::nullopt, QDir::tempPath());
+        win.setAttribute(Qt::WA_DeleteOnClose, false);
+        win.show();
+        win.activateWindow();
+        win.setFocus();
+        QCoreApplication::processEvents();
+        QVERIFY(win.isVisible());
+        QTest::keyClick(&win, Qt::Key_W, Qt::ControlModifier);
+        QCoreApplication::processEvents();
+        QVERIFY(!win.isVisible());
     }
 };
 

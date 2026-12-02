@@ -4,6 +4,7 @@
 #include <QColor>
 #include <QFont>
 #include <QFontMetrics>
+#include <QKeyEvent>
 #include <QKeySequence>
 #include <QMouseEvent>
 #include <QPainter>
@@ -25,28 +26,43 @@ CropOverlayWindow::CropOverlayWindow(
       activeWindow_(activeWindow) {
     setWindowTitle(QStringLiteral("%1 Capture").arg(QString::fromLatin1(kAppName)));
     setObjectName(QStringLiteral("GipinCropOverlay"));
-#if defined(Q_OS_WIN)
-    setWindowFlags(Qt::Window | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint | Qt::Tool);
-#else
     setWindowFlags(Qt::Window | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint);
-#endif
+    setAttribute(Qt::WA_InputMethodEnabled, false);
+    setFocusPolicy(Qt::StrongFocus);
     setCursor(Qt::CrossCursor);
     setMouseTracking(true);
     setGeometry(screenGeometry_);
 
     auto *escShortcut = new QShortcut(QKeySequence(Qt::Key_Escape), this);
+    escShortcut->setContext(Qt::ApplicationShortcut);
     connect(escShortcut, &QShortcut::activated, this, &CropOverlayWindow::cancel);
 
     auto *spaceShortcut = new QShortcut(QKeySequence(Qt::Key_Space), this);
+    spaceShortcut->setContext(Qt::ApplicationShortcut);
     connect(spaceShortcut, &QShortcut::activated, this, &CropOverlayWindow::captureActiveWindow);
 }
 
+void CropOverlayWindow::keyPressEvent(QKeyEvent *event) {
+    if (event->key() == Qt::Key_Escape) {
+        cancel();
+        event->accept();
+        return;
+    }
+    if (event->key() == Qt::Key_Space && !event->isAutoRepeat()) {
+        captureActiveWindow();
+        event->accept();
+        return;
+    }
+    QWidget::keyPressEvent(event);
+}
+
 void CropOverlayWindow::captureActiveWindow() {
-    if (dragging_ || !activeWindow_.isValid()) {
+    if (finished_ || dragging_ || !activeWindow_.isValid()) {
         return;
     }
 
     if (!activeWindow_.capturedImage.isNull()) {
+        finished_ = true;
         QPixmap pm = QPixmap::fromImage(activeWindow_.capturedImage);
         if (activeWindow_.capturedImage.devicePixelRatio() > 0.0) {
             pm.setDevicePixelRatio(activeWindow_.capturedImage.devicePixelRatio());
@@ -67,6 +83,7 @@ void CropOverlayWindow::captureActiveWindow() {
         if (cropped.isNull()) {
             return;
         }
+        finished_ = true;
         emit activeWindowSelected(cropped, clippedGlobal);
         hide();
         close();

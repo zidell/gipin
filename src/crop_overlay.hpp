@@ -31,6 +31,7 @@ signals:
 
 protected:
     void paintEvent(QPaintEvent *event) override;
+    void keyPressEvent(QKeyEvent *event) override;
     void mousePressEvent(QMouseEvent *event) override;
     void mouseMoveEvent(QMouseEvent *event) override;
     void mouseReleaseEvent(QMouseEvent *event) override;
@@ -45,6 +46,7 @@ private:
     std::optional<QPoint> origin_;
     std::optional<QPoint> current_;
     bool dragging_ = false;
+    bool finished_ = false;
 };
 
 }  // namespace gipin

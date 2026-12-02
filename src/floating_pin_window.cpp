@@ -64,6 +64,8 @@ FloatingPinWindow::FloatingPinWindow(
     setWindowFlags(Qt::Window | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint);
     setAttribute(Qt::WA_TranslucentBackground, true);
     setAttribute(Qt::WA_DeleteOnClose, true);
+    setAttribute(Qt::WA_InputMethodEnabled, false);
+    setFocusPolicy(Qt::StrongFocus);
     setMouseTracking(true);
     setMinimumSize(kMinWindowWidth, kToolbarHeight + kMinImageHeight);
 
@@ -303,10 +305,15 @@ void FloatingPinWindow::applyToolbarStyle() {
 void FloatingPinWindow::setupShortcuts() {
     auto bind = [this](const QKeySequence &seq, auto fn) {
         auto *sc = new QShortcut(seq, this);
+        sc->setContext(Qt::WindowShortcut);
         connect(sc, &QShortcut::activated, this, fn);
     };
     bind(QKeySequence(Qt::Key_Escape), [this]() { close(); });
-    bind(QKeySequence::Close, [this]() { close(); });
+    const QKeySequence ctrlW(Qt::CTRL | Qt::Key_W);
+    bind(ctrlW, [this]() { close(); });
+    if (!QKeySequence::keyBindings(QKeySequence::Close).contains(ctrlW)) {
+        bind(QKeySequence::Close, [this]() { close(); });
+    }
     bind(QKeySequence(QStringLiteral("Q")), [this]() { close(); });
     bind(QKeySequence::Copy, [this]() { copyToClipboard(); });
     bind(QKeySequence::Save, [this]() { saveImageDialog(); });

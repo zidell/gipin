@@ -16,6 +16,7 @@
 #include <QScreen>
 #include <QStandardPaths>
 #include <QTemporaryDir>
+#include <QWidget>
 
 #if defined(GIPIN_HAVE_DBUS)
 #include <QDBusArgument>
@@ -776,6 +777,38 @@ QIcon loadAppIcon() {
         }
     }
     return QIcon::fromTheme(QString::fromLatin1(kAppId));
+}
+
+void forceActivatePlatformWindow(QWidget *widget) {
+    if (!widget) {
+        return;
+    }
+    widget->raise();
+    widget->activateWindow();
+    widget->setFocus(Qt::ActiveWindowFocusReason);
+#if defined(Q_OS_WIN)
+    if (QGuiApplication::platformName() != QLatin1String("windows")) {
+        return;
+    }
+    HWND target = reinterpret_cast<HWND>(widget->winId());
+    if (!target) {
+        return;
+    }
+    HWND fg = GetForegroundWindow();
+    DWORD fgThread = fg ? GetWindowThreadProcessId(fg, nullptr) : 0;
+    DWORD curThread = GetCurrentThreadId();
+    const bool attached = (fgThread != 0 && fgThread != curThread)
+                              ? (AttachThreadInput(fgThread, curThread, TRUE) != 0)
+                              : false;
+    AllowSetForegroundWindow(ASFW_ANY);
+    BringWindowToTop(target);
+    SetForegroundWindow(target);
+    SetActiveWindow(target);
+    SetFocus(target);
+    if (attached) {
+        AttachThreadInput(fgThread, curThread, FALSE);
+    }
+#endif
 }
 
 }  // namespace gipin
