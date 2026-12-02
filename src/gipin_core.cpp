@@ -4,26 +4,35 @@
 #include <QBuffer>
 #include <QClipboard>
 #include <QCoreApplication>
-#include <QDBusArgument>
-#include <QDBusConnection>
-#include <QDBusMessage>
-#include <QDBusUnixFileDescriptor>
+#include <QCursor>
 #include <QDir>
 #include <QFileInfo>
+#include <QGuiApplication>
 #include <QMimeData>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPen>
 #include <QProcess>
+#include <QScreen>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 
+#if defined(GIPIN_HAVE_DBUS)
+#include <QDBusArgument>
+#include <QDBusConnection>
+#include <QDBusMessage>
+#include <QDBusUnixFileDescriptor>
+#endif
+
 #include <algorithm>
-#include <cerrno>
 #include <cmath>
 #include <cstring>
+
+#if defined(GIPIN_HAVE_DBUS)
+#include <cerrno>
 #include <thread>
 #include <unistd.h>
+#endif
 
 namespace gipin {
 
@@ -227,7 +236,23 @@ QString defaultScreenshotsDir() {
         }
         return env;
     }
+#if defined(Q_OS_MACOS)
+    const QString sharedMacDir = QStringLiteral("/Volumes/Crucial X6/ssh-storage/screenshots");
+    if (QFileInfo::exists(QStringLiteral("/Volumes/Crucial X6/ssh-storage"))) {
+        return sharedMacDir;
+    }
+    const QString homeSshDir = QDir::homePath() + QStringLiteral("/ssh-storage");
+    if (QFileInfo::exists(homeSshDir)) {
+        return homeSshDir + QStringLiteral("/screenshots");
+    }
+    const QString pictures = QStandardPaths::writableLocation(QStandardPaths::PicturesLocation);
+    return (pictures.isEmpty() ? QDir::homePath() : pictures) + QStringLiteral("/Screenshots");
+#elif defined(Q_OS_WIN)
+    const QString pictures = QStandardPaths::writableLocation(QStandardPaths::PicturesLocation);
+    return (pictures.isEmpty() ? QDir::homePath() : pictures) + QStringLiteral("/Screenshots");
+#else
     return QDir::homePath() + QStringLiteral("/ssh-storage/screenshots");
+#endif
 }
 
 QString nextScreenshotPath(const QString &directory, const QDateTime &now) {
@@ -316,6 +341,10 @@ QImage buildQImageFromKWinRaw(
 }
 
 ScreenCaptureResult captureActiveScreenViaKWinDBus(double fallbackDpr) {
+#if !defined(GIPIN_HAVE_DBUS)
+    Q_UNUSED(fallbackDpr);
+    return {};
+#else
     int pipeFds[2] = {-1, -1};
     if (::pipe(pipeFds) != 0) {
         return {};
@@ -375,10 +404,81 @@ ScreenCaptureResult captureActiveScreenViaKWinDBus(double fallbackDpr) {
         return {};
     }
     return {std::move(image), meta.value(QStringLiteral("screen")).toString()};
+#endif
 }
 
-ScreenCaptureResult captureCurrentScreen(double fallbackDpr) {
-#if defined(Q_OS_LINUX)
+ScreenCaptureResult captureCurrentScreen(double fallbackDpr, QScreen *targetScreen) {
+#if defined(Q_OS_WIN)
+    QScreen *scr = targetScreen ? targetScreen : QGuiApplication::screenAt(QCursor::pos());
+    if (!scr) {
+        scr = QGuiApplication::primaryScreen();
+    }
+    if (!scr) {
+        return {};
+    }
+    const QPixmap pm = scr->grabWindow(0);
+    if (pm.isNull()) {
+        return {};
+    }
+    QImage image = pm.toImage();
+    const double dpr = pm.devicePixelRatio() > 0.0
+                           ? pm.devicePixelRatio()
+                           : (scr->devicePixelRatio() > 0.0 ? scr->devicePixelRatio() : fallbackDpr);
+    if (dpr > 0.0) {
+        image.setDevicePixelRatio(dpr);
+    }
+    return {std::move(image), scr->name()};
+#elif defined(Q_OS_MACOS)
+    QScreen *scr = targetScreen ? targetScreen : QGuiApplication::screenAt(QCursor::pos());
+    if (!scr) {
+        scr = QGuiApplication::primaryScreen();
+    }
+    QTemporaryDir tempDir(QDir::tempPath() + QStringLiteral("/gipin-XXXXXX"));
+    if (!tempDir.isValid()) {
+        return {};
+    }
+    const QString program = QStandardPaths::findExecutable(QStringLiteral("screencapture"));
+    if (program.isEmpty()) {
+        return {};
+    }
+    auto runCapture = [&](const QStringList &args, const QString &filePath) -> QImage {
+        QProcess proc;
+        proc.start(program, args);
+        if (!proc.waitForFinished(10000) || proc.exitCode() != 0) {
+            return {};
+        }
+        return QImage(filePath);
+    };
+
+    QImage image;
+    if (scr) {
+        const QRect g = scr->geometry();
+        const QString rectArg = QStringLiteral("%1,%2,%3,%4").arg(g.x()).arg(g.y()).arg(g.width()).arg(g.height());
+        const QString bmpPath = tempDir.filePath(QStringLiteral("screen.bmp"));
+        image = runCapture(
+            {QStringLiteral("-x"), QStringLiteral("-t"), QStringLiteral("bmp"),
+             QStringLiteral("-R"), rectArg, bmpPath},
+            bmpPath);
+        if (image.isNull()) {
+            const QString pngPath = tempDir.filePath(QStringLiteral("screen.png"));
+            image = runCapture({QStringLiteral("-x"), QStringLiteral("-R"), rectArg, pngPath}, pngPath);
+        }
+    }
+    if (image.isNull()) {
+        const QString pngPath = tempDir.filePath(QStringLiteral("screen-main.png"));
+        image = runCapture({QStringLiteral("-x"), QStringLiteral("-m"), pngPath}, pngPath);
+    }
+    if (image.isNull()) {
+        return {};
+    }
+    const double dpr = (scr && scr->devicePixelRatio() > 0.0) ? scr->devicePixelRatio() : fallbackDpr;
+    if (dpr > 0.0) {
+        image.setDevicePixelRatio(dpr);
+    }
+    return {std::move(image), scr ? scr->name() : QString()};
+#else
+    Q_UNUSED(targetScreen);
+#if defined(GIPIN_HAVE_DBUS)
     {
         auto result = captureActiveScreenViaKWinDBus(fallbackDpr);
         if (!result.image.isNull()) {
@@ -393,15 +493,8 @@ ScreenCaptureResult captureCurrentScreen(double fallbackDpr) {
     }
     const QString outPath = tempDir.filePath(QStringLiteral("screen.png"));
 
-    QString program;
+    QString program = QStandardPaths::findExecutable(QStringLiteral("spectacle"));
     QStringList args;
-#if defined(Q_OS_MACOS)
-    program = QStandardPaths::findExecutable(QStringLiteral("screencapture"));
-    if (!program.isEmpty()) {
-        args = {QStringLiteral("-x"), outPath};
-    }
-#else
-    program = QStandardPaths::findExecutable(QStringLiteral("spectacle"));
     if (!program.isEmpty()) {
         args = {
             QStringLiteral("--desktopfile"), QStringLiteral("org.kde.spectacle"),
@@ -416,7 +509,6 @@ ScreenCaptureResult captureCurrentScreen(double fallbackDpr) {
             args = {outPath};
         }
     }
-#endif
     if (program.isEmpty()) {
         return {};
     }
@@ -435,6 +527,7 @@ ScreenCaptureResult captureCurrentScreen(double fallbackDpr) {
         image.setDevicePixelRatio(fallbackDpr);
     }
     return {std::move(image), {}};
+#endif
 }
 
 QByteArray pixmapToPngBytes(const QPixmap &pixmap) {

@@ -1,0 +1,52 @@
+#include "mac_window.hpp"
+
+#import <AppKit/AppKit.h>
+
+namespace gipin {
+
+namespace {
+
+NSWindow *nsWindowForWidget(QWidget *widget) {
+    if (!widget) {
+        return nil;
+    }
+    widget->winId();
+    NSView *view = reinterpret_cast<NSView *>(widget->winId());
+    if (!view) {
+        return nil;
+    }
+    return [view window];
+}
+
+}  // namespace
+
+void configureMacOverlayWindow(QWidget *widget) {
+    NSWindow *nsWin = nsWindowForWidget(widget);
+    if (!nsWin) {
+        return;
+    }
+    [nsWin setLevel:NSScreenSaverWindowLevel];
+    [nsWin setCollectionBehavior:
+               NSWindowCollectionBehaviorCanJoinAllSpaces |
+               NSWindowCollectionBehaviorFullScreenAuxiliary |
+               NSWindowCollectionBehaviorStationary];
+    [nsWin setHasShadow:NO];
+    [nsWin setAnimationBehavior:NSWindowAnimationBehaviorNone];
+    [NSApp activateIgnoringOtherApps:YES];
+    [nsWin makeKeyAndOrderFront:nil];
+}
+
+void configureMacFloatingWindow(QWidget *widget) {
+    NSWindow *nsWin = nsWindowForWidget(widget);
+    if (!nsWin) {
+        return;
+    }
+    [nsWin setLevel:NSFloatingWindowLevel];
+    [nsWin setCollectionBehavior:
+               NSWindowCollectionBehaviorCanJoinAllSpaces |
+               NSWindowCollectionBehaviorFullScreenAuxiliary];
+    [nsWin setHidesOnDeactivate:NO];
+    [nsWin setAnimationBehavior:NSWindowAnimationBehaviorNone];
+}
+
+}  // namespace gipin

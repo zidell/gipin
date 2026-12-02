@@ -1,11 +1,14 @@
 # Gipin
 
-데스크톱 화면의 원하는 영역을 드래그해 즉시 독립된 플로팅 창으로 고정(pin)해 띄우는 경량 유틸리티입니다. C++20 + Qt 6 Widgets로 만들었으며 Linux(KDE Plasma 6 Wayland)를 중심으로 동작합니다.
+데스크톱 화면의 원하는 영역을 드래그해 즉시 독립된 플로팅 창으로 고정(pin)해 띄우는 경량 유틸리티입니다. C++20 + Qt 6 Widgets로 만들었으며 **Linux(KDE Plasma 6 Wayland) · macOS · Windows**에서 동작합니다.
 
 ## 주요 기능
 
 - **즉시 크롭 & 원위치 플로팅**: 전체 화면 스냅샷 위에서 영역을 드래그해 놓는 즉시, 캡처된 위치와 보여지는 크기 그대로 독립된 플로팅 창을 띄웁니다.
-- **고속 캡처**: KDE Plasma 6에서는 `org.kde.KWin.ScreenShot2` D-Bus API로 raw 픽셀을 파이프로 직접 받아 zero-copy `QImage`로 렌더링합니다. 미지원 환경에서는 `spectacle`·`grim`·`screencapture`로 자동 폴백합니다.
+- **OS별 고속 캡처**:
+  - **Linux (KDE Plasma 6)**: `org.kde.KWin.ScreenShot2` D-Bus API로 raw 픽셀을 파이프로 직접 받아 zero-copy `QImage`로 렌더링하며, 미지원 환경에서는 `spectacle`·`grim`으로 폴백합니다.
+  - **Windows**: `QScreen::grabWindow(0)`로 외부 프로세스·임시 파일 없이 활성 모니터를 즉시 메모리 캡처합니다.
+  - **macOS**: 활성 모니터 영역에 대해 `screencapture -x -t bmp -R`로 비압축 고속 캡처하며 `NSFloatingWindowLevel` / `CanJoinAllSpaces`로 Space·전체화면 위에도 플로팅됩니다. Qt를 링크하지 않는 초경량 순수 C Carbon 리스너 `gipin-hotkey`로 대기 메모리를 최소화한 채 `Cmd+Shift+4`를 감지합니다.
 - **리사이즈 & 비율 자동 스냅**: 창 테두리·모서리 드래그로 자유롭게 크기를 조절할 수 있고, 리사이즈를 마치면 이미지 원본 비율에 딱 맞게 스냅되어 상단 제목표시줄이 좌우로 삐져나가지 않습니다.
 - **투명도 조절**: 상단 제목표시줄(32px)의 슬라이더 또는 투핑거 좌우 스크롤로 `15% ~ 100%` 사이에서 투명도를 부드럽게 조절할 수 있습니다.
 - **Hover 중앙 액션 버튼**: 창 위에 마우스를 올리면 이미지 정중앙에 `32×32px` 버튼 2개(클립보드 복사 / 지정 폴더 즉시 PNG 저장)가 나타납니다. Wayland에서는 `wl-copy`를 사용해 포커스 없이도 복사되고 창을 닫은 뒤에도 클립보드가 유지됩니다.
@@ -13,11 +16,13 @@
 
 ## 요구사항
 
-- C++20 컴파일러 (`g++` / `clang++`), CMake 3.20+, Ninja
-- Qt 6 (`Qt6Widgets`, `Qt6DBus`, 테스트 시 `Qt6Test`)
+- C++20 컴파일러 (`g++` / `clang++` / MSVC 2022), CMake 3.20+, Ninja
+- Qt 6 (`Qt6Widgets`, 테스트 시 `Qt6Test`, Linux에서는 `Qt6DBus` 추가)
 - Linux Wayland 클립보드 유지 권장: `wl-clipboard` (`wl-copy`)
 
 ## 빌드 및 설치
+
+### Linux
 
 ```bash
 git clone https://github.com/zidell/gipin.git
@@ -30,6 +35,24 @@ cd gipin
 - `~/.local/bin/gipin`
 - `~/.local/share/applications/dev.zidell.Gipin.desktop`
 - `~/.local/share/icons/hicolor/scalable/apps/dev.zidell.Gipin.svg`
+
+### macOS
+
+```bash
+cmake -S . -B build-rel -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$(brew --prefix qtbase)"
+cmake --build build-rel
+ctest --test-dir build-rel --output-on-failure
+```
+
+결과 번들은 `build-rel/Gipin.app`이며 `/Applications/Gipin.app`에 연결해 사용합니다. 번들 내부의 `Gipin.app/Contents/MacOS/gipin-hotkey`는 Qt 없이 Carbon `RegisterEventHotKey`만 사용해 `Cmd+Shift+4`를 대기하다가 입력 시에만 `Gipin`을 띄웁니다.
+
+### Windows (MSVC + Qt 6)
+
+```powershell
+cmake -S . -B build-win-release -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="<Qt6 경로>"
+cmake --build build-win-release
+windeployqt --release build-win-release\gipin.exe
+```
 
 ## 실행
 

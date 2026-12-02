@@ -1,10 +1,14 @@
 #include "crop_overlay.hpp"
 #include "floating_pin_window.hpp"
 #include "gipin_core.hpp"
+#if defined(Q_OS_MACOS)
+#include "mac_window.hpp"
+#endif
 
 #include <QApplication>
 #include <QCommandLineOption>
 #include <QCommandLineParser>
+#include <QCoreApplication>
 #include <QCursor>
 #include <QDir>
 #include <QGuiApplication>
@@ -94,7 +98,7 @@ int main(int argc, char *argv[]) {
         return app.exec();
     }
 
-    gipin::ScreenCaptureResult capture = gipin::captureCurrentScreen(dpr);
+    gipin::ScreenCaptureResult capture = gipin::captureCurrentScreen(dpr, screen);
     if (capture.image.isNull()) {
         return 0;
     }
@@ -126,9 +130,22 @@ int main(int argc, char *argv[]) {
                 window->setWindowIcon(icon);
             }
             window->show();
+            window->raise();
+            window->activateWindow();
         });
     QObject::connect(overlay, &gipin::CropOverlayWindow::cancelled, &app, &QApplication::quit);
 
+#if defined(Q_OS_MACOS)
+    overlay->setGeometry(screenGeom);
+    overlay->show();
+    gipin::configureMacOverlayWindow(overlay);
+#elif defined(Q_OS_WIN)
+    overlay->setGeometry(screenGeom);
+    overlay->show();
+    overlay->raise();
+    overlay->activateWindow();
+#else
     overlay->showFullScreen();
+#endif
     return app.exec();
 }

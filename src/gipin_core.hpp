@@ -17,6 +17,8 @@
 #include <optional>
 #include <utility>
 
+class QScreen;
+
 namespace gipin {
 
 inline constexpr const char *kAppId = "dev.zidell.Gipin";
@@ -106,7 +108,7 @@ QImage buildQImageFromKWinRaw(
     double fallbackDpr = 1.0);
 
 ScreenCaptureResult captureActiveScreenViaKWinDBus(double fallbackDpr = 1.0);
-ScreenCaptureResult captureCurrentScreen(double fallbackDpr = 1.0);
+ScreenCaptureResult captureCurrentScreen(double fallbackDpr = 1.0, QScreen *targetScreen = nullptr);
 
 QByteArray pixmapToPngBytes(const QPixmap &pixmap);
 bool copyPixmapToClipboard(const QPixmap &pixmap);

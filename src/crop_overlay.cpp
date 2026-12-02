@@ -23,7 +23,11 @@ CropOverlayWindow::CropOverlayWindow(
       screenGeometry_(screenGeometry) {
     setWindowTitle(QStringLiteral("%1 Capture").arg(QString::fromLatin1(kAppName)));
     setObjectName(QStringLiteral("GipinCropOverlay"));
+#if defined(Q_OS_WIN)
+    setWindowFlags(Qt::Window | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint | Qt::Tool);
+#else
     setWindowFlags(Qt::Window | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint);
+#endif
     setCursor(Qt::CrossCursor);
     setMouseTracking(true);
     setGeometry(screenGeometry_);

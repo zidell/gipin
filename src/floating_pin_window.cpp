@@ -1,4 +1,7 @@
 #include "floating_pin_window.hpp"
+#if defined(Q_OS_MACOS)
+#include "mac_window.hpp"
+#endif
 
 #include <QAction>
 #include <QColor>
@@ -18,6 +21,7 @@
 #include <QResizeEvent>
 #include <QScreen>
 #include <QShortcut>
+#include <QShowEvent>
 #include <QWheelEvent>
 #include <QWindow>
 
@@ -75,9 +79,14 @@ FloatingPinWindow::FloatingPinWindow(
     const QSize avail = scr ? scr->availableGeometry().size() : QSize(1920, 1080);
 
     if (targetGeometry.has_value() && targetGeometry->isValid()) {
+#if defined(Q_OS_LINUX)
         setWindowTitle(formatPlacementTitle(*targetGeometry));
         setGeometry(*targetGeometry);
         QTimer::singleShot(250, this, [this]() { setWindowTitle(QString::fromLatin1(kAppName)); });
+#else
+        setWindowTitle(QString::fromLatin1(kAppName));
+        setGeometry(*targetGeometry);
+#endif
     } else {
         setWindowTitle(QString::fromLatin1(kAppName));
         resize(computeInitialWindowSize(logicalImageSize_, avail));
@@ -178,7 +187,11 @@ void FloatingPinWindow::buildActionOverlay() {
     copyBtn_->setIcon(copyIcon_);
     copyBtn_->setIconSize(QSize(18, 18));
     copyBtn_->setFixedSize(kActionButtonSize, kActionButtonSize);
+#if defined(Q_OS_MACOS)
+    copyBtn_->setToolTip(QStringLiteral("클립보드에 복사 (⌘C)"));
+#else
     copyBtn_->setToolTip(QStringLiteral("클립보드에 복사 (Ctrl+C)"));
+#endif
     copyBtn_->setFocusPolicy(Qt::NoFocus);
     copyBtn_->setCursor(Qt::PointingHandCursor);
     connect(copyBtn_, &QPushButton::clicked, this, &FloatingPinWindow::copyToClipboard);
@@ -491,6 +504,13 @@ bool FloatingPinWindow::eventFilter(QObject *watched, QEvent *event) {
     return QWidget::eventFilter(watched, event);
 }
 
+void FloatingPinWindow::showEvent(QShowEvent *event) {
+    QWidget::showEvent(event);
+#if defined(Q_OS_MACOS)
+    configureMacFloatingWindow(this);
+#endif
+}
+
 void FloatingPinWindow::resizeEvent(QResizeEvent *event) {
     QWidget::resizeEvent(event);
     layoutOverlays();
@@ -653,12 +673,21 @@ void FloatingPinWindow::wheelEvent(QWheelEvent *event) {
 
 void FloatingPinWindow::contextMenuEvent(QContextMenuEvent *event) {
     QMenu menu(this);
+#if defined(Q_OS_MACOS)
+    connect(menu.addAction(QStringLiteral("클립보드에 복사 (⌘C)")), &QAction::triggered,
+            this, &FloatingPinWindow::copyToClipboard);
+    connect(menu.addAction(QStringLiteral("screenshots 폴더에 바로 저장")), &QAction::triggered,
+            this, &FloatingPinWindow::quickSaveToScreenshots);
+    connect(menu.addAction(QStringLiteral("다른 이름으로 저장… (⌘S)")), &QAction::triggered,
+            this, &FloatingPinWindow::saveImageDialog);
+#else
     connect(menu.addAction(QStringLiteral("클립보드에 복사 (Ctrl+C)")), &QAction::triggered,
             this, &FloatingPinWindow::copyToClipboard);
     connect(menu.addAction(QStringLiteral("screenshots 폴더에 바로 저장")), &QAction::triggered,
             this, &FloatingPinWindow::quickSaveToScreenshots);
     connect(menu.addAction(QStringLiteral("다른 이름으로 저장… (Ctrl+S)")), &QAction::triggered,
             this, &FloatingPinWindow::saveImageDialog);
+#endif
     connect(menu.addAction(QStringLiteral("원본 크기로 복원 (1:1)")), &QAction::triggered,
             this, &FloatingPinWindow::resetOriginalSize);
     menu.addSeparator();
