@@ -34,6 +34,18 @@
 #include <unistd.h>
 #endif
 
+#if defined(Q_OS_WIN)
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#include <dwmapi.h>
+#endif
+
+#if defined(Q_OS_MACOS)
+#include "mac_window.hpp"
+#endif
+
 namespace gipin {
 
 double clampOpacity(double value) {
@@ -527,6 +539,137 @@ ScreenCaptureResult captureCurrentScreen(double fallbackDpr, QScreen *targetScre
         image.setDevicePixelRatio(fallbackDpr);
     }
     return {std::move(image), {}};
+#endif
+}
+
+ActiveWindowTarget captureActiveWindowTarget(double fallbackDpr, QScreen *targetScreen) {
+#if defined(Q_OS_WIN)
+    Q_UNUSED(fallbackDpr);
+    HWND hwnd = GetForegroundWindow();
+    if (!hwnd || !IsWindowVisible(hwnd) || IsIconic(hwnd)) {
+        return {};
+    }
+    DWORD ownerPid = 0;
+    GetWindowThreadProcessId(hwnd, &ownerPid);
+    if (ownerPid == GetCurrentProcessId()) {
+        return {};
+    }
+
+    RECT rc{};
+    if (FAILED(DwmGetWindowAttribute(hwnd, DWMWA_EXTENDED_FRAME_BOUNDS, &rc, sizeof(rc)))) {
+        if (!GetWindowRect(hwnd, &rc)) {
+            return {};
+        }
+    }
+    const int physW = rc.right - rc.left;
+    const int physH = rc.bottom - rc.top;
+    if (physW < 32 || physH < 32) {
+        return {};
+    }
+
+    QScreen *scr = targetScreen ? targetScreen : QGuiApplication::screenAt(QCursor::pos());
+    if (!scr) {
+        scr = QGuiApplication::primaryScreen();
+    }
+    if (!scr) {
+        return {};
+    }
+
+    const QRect scrGeom = scr->geometry();
+    HMONITOR hmon = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+    MONITORINFO mi{};
+    mi.cbSize = sizeof(mi);
+    if (hmon && GetMonitorInfoW(hmon, &mi)) {
+        const int monPhysW = mi.rcMonitor.right - mi.rcMonitor.left;
+        const int monPhysH = mi.rcMonitor.bottom - mi.rcMonitor.top;
+        if (monPhysW > 0 && monPhysH > 0 && scrGeom.width() > 0 && scrGeom.height() > 0) {
+            const double scaleX = static_cast<double>(monPhysW) / scrGeom.width();
+            const double scaleY = static_cast<double>(monPhysH) / scrGeom.height();
+            const int lx = scrGeom.x() + static_cast<int>(std::lround((rc.left - mi.rcMonitor.left) / scaleX));
+            const int ly = scrGeom.y() + static_cast<int>(std::lround((rc.top - mi.rcMonitor.top) / scaleY));
+            const int lw = std::max(1, static_cast<int>(std::lround(physW / scaleX)));
+            const int lh = std::max(1, static_cast<int>(std::lround(physH / scaleY)));
+            return {QRect(lx, ly, lw, lh), {}};
+        }
+    }
+
+    const double dpr = scr->devicePixelRatio() > 0.0 ? scr->devicePixelRatio() : 1.0;
+    return {
+        QRect(
+            static_cast<int>(std::lround(rc.left / dpr)),
+            static_cast<int>(std::lround(rc.top / dpr)),
+            std::max(1, static_cast<int>(std::lround(physW / dpr))),
+            std::max(1, static_cast<int>(std::lround(physH / dpr)))),
+        {}};
+#elif defined(Q_OS_MACOS)
+    Q_UNUSED(fallbackDpr);
+    Q_UNUSED(targetScreen);
+    return {queryMacActiveWindowRect(), {}};
+#elif defined(GIPIN_HAVE_DBUS)
+    Q_UNUSED(targetScreen);
+    int pipeFds[2] = {-1, -1};
+    if (::pipe(pipeFds) != 0) {
+        return {};
+    }
+
+    QByteArray rawBuffer;
+    rawBuffer.reserve(16 * 1024 * 1024);
+
+    std::thread reader([readFd = pipeFds[0], &rawBuffer]() {
+        char chunk[512 * 1024];
+        for (;;) {
+            const ssize_t n = ::read(readFd, chunk, sizeof(chunk));
+            if (n > 0) {
+                rawBuffer.append(chunk, static_cast<qsizetype>(n));
+            } else if (n == 0) {
+                break;
+            } else if (errno != EINTR) {
+                break;
+            }
+        }
+        ::close(readFd);
+    });
+
+    QDBusMessage call = QDBusMessage::createMethodCall(
+        QStringLiteral("org.kde.KWin"),
+        QStringLiteral("/org/kde/KWin/ScreenShot2"),
+        QStringLiteral("org.kde.KWin.ScreenShot2"),
+        QStringLiteral("CaptureActiveWindow"));
+
+    QVariantMap options;
+    options.insert(QStringLiteral("include-decoration"), true);
+    options.insert(QStringLiteral("include-cursor"), false);
+    options.insert(QStringLiteral("native-resolution"), true);
+    QDBusUnixFileDescriptor dbusWriteFd(pipeFds[1]);
+    ::close(pipeFds[1]);
+
+    call << options << QVariant::fromValue(dbusWriteFd);
+
+    QDBusMessage reply = QDBusConnection::sessionBus().call(call, QDBus::Block, 3000);
+    call = QDBusMessage();
+    dbusWriteFd = QDBusUnixFileDescriptor();
+    reader.join();
+
+    if (reply.type() != QDBusMessage::ReplyMessage || reply.arguments().isEmpty()) {
+        return {};
+    }
+
+    QVariantMap meta;
+    const QVariant &firstArg = reply.arguments().first();
+    if (firstArg.canConvert<QDBusArgument>()) {
+        firstArg.value<QDBusArgument>() >> meta;
+    } else {
+        meta = firstArg.toMap();
+    }
+    QImage image = buildQImageFromKWinRaw(rawBuffer, meta, fallbackDpr);
+    if (image.isNull()) {
+        return {};
+    }
+    return {std::nullopt, std::move(image)};
+#else
+    Q_UNUSED(fallbackDpr);
+    Q_UNUSED(targetScreen);
+    return {};
 #endif
 }
 

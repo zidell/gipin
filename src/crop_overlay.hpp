@@ -1,5 +1,7 @@
 #pragma once
 
+#include "gipin_core.hpp"
+
 #include <QImage>
 #include <QPixmap>
 #include <QPoint>
@@ -14,10 +16,17 @@ class CropOverlayWindow : public QWidget {
     Q_OBJECT
 
 public:
-    CropOverlayWindow(const QImage &screenshot, const QRect &screenGeometry, QWidget *parent = nullptr);
+    CropOverlayWindow(
+        const QImage &screenshot,
+        const QRect &screenGeometry,
+        const ActiveWindowTarget &activeWindow = {},
+        QWidget *parent = nullptr);
+
+    void captureActiveWindow();
 
 signals:
     void regionSelected(const QPixmap &cropped, const QRect &globalSelection);
+    void activeWindowSelected(const QPixmap &cropped, const std::optional<QRect> &globalSelection);
     void cancelled();
 
 protected:
@@ -32,6 +41,7 @@ private:
 
     QImage screenshot_;
     QRect screenGeometry_;
+    ActiveWindowTarget activeWindow_;
     std::optional<QPoint> origin_;
     std::optional<QPoint> current_;
     bool dragging_ = false;

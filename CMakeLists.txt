@@ -28,6 +28,10 @@ if(UNIX AND NOT APPLE)
     target_compile_definitions(gipin_lib PUBLIC GIPIN_HAVE_DBUS=1)
 endif()
 
+if(WIN32)
+    target_link_libraries(gipin_lib PUBLIC dwmapi)
+endif()
+
 if(MSVC)
     target_compile_options(gipin_lib PUBLIC /utf-8)
     target_compile_definitions(gipin_lib PUBLIC NOMINMAX UNICODE _UNICODE)
@@ -36,26 +40,35 @@ endif()
 if(APPLE)
     enable_language(OBJCXX)
     target_sources(gipin_lib PRIVATE src/mac_window.hpp src/mac_window.mm)
-    target_link_libraries(gipin_lib PUBLIC "-framework AppKit")
-endif()
+    target_link_libraries(gipin_lib PUBLIC "-framework AppKit" "-framework CoreGraphics")
 
-add_executable(gipin MACOSX_BUNDLE WIN32 src/main.cpp)
-target_link_libraries(gipin PRIVATE gipin_lib)
+    # Gipin.app's CFBundleExecutable is the ultra-light pure-C Carbon launcher/hotkey binary
+    # so macOS TCC/System Settings identifies it as "Gipin" with the app icon (~5MB idle).
+    set(GIPIN_MAC_ICON "${CMAKE_CURRENT_SOURCE_DIR}/icons/Gipin.icns")
+    set_source_files_properties(${GIPIN_MAC_ICON} PROPERTIES MACOSX_PACKAGE_LOCATION "Resources")
 
-if(APPLE)
+    add_executable(gipin MACOSX_BUNDLE src/mac_launcher.c ${GIPIN_MAC_ICON})
     set_target_properties(gipin PROPERTIES
+        AUTOMOC OFF
         OUTPUT_NAME Gipin
         MACOSX_BUNDLE_INFO_PLIST ${CMAKE_CURRENT_SOURCE_DIR}/cmake/Info.plist.in
     )
-    # Minimal pure-C Carbon hotkey listener (no Qt or AppKit linkage, ~5MB physical footprint).
-    add_executable(gipin-hotkey src/mac_hotkey_daemon.c)
-    set_target_properties(gipin-hotkey PROPERTIES AUTOMOC OFF)
-    target_link_libraries(gipin-hotkey PRIVATE "-framework Carbon")
-    add_dependencies(gipin-hotkey gipin)
-    add_custom_command(TARGET gipin-hotkey POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:gipin-hotkey>
-            $<TARGET_BUNDLE_CONTENT_DIR:gipin>/MacOS/gipin-hotkey
+    target_link_libraries(gipin PRIVATE "-framework Carbon")
+
+    add_executable(gipin_ui src/main.cpp)
+    set_target_properties(gipin_ui PROPERTIES OUTPUT_NAME GipinUI)
+    target_link_libraries(gipin_ui PRIVATE gipin_lib)
+    add_dependencies(gipin gipin_ui)
+    add_custom_command(TARGET gipin POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:gipin_ui>
+            $<TARGET_BUNDLE_CONTENT_DIR:gipin>/MacOS/GipinUI
     )
+elseif(WIN32)
+    add_executable(gipin WIN32 src/main.cpp cmake/gipin.rc)
+    target_link_libraries(gipin PRIVATE gipin_lib)
+else()
+    add_executable(gipin src/main.cpp)
+    target_link_libraries(gipin PRIVATE gipin_lib)
 endif()
 
 enable_testing()

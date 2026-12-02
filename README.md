@@ -8,7 +8,7 @@
 - **OS별 고속 캡처**:
   - **Linux (KDE Plasma 6)**: `org.kde.KWin.ScreenShot2` D-Bus API로 raw 픽셀을 파이프로 직접 받아 zero-copy `QImage`로 렌더링하며, 미지원 환경에서는 `spectacle`·`grim`으로 폴백합니다.
   - **Windows**: `QScreen::grabWindow(0)`로 외부 프로세스·임시 파일 없이 활성 모니터를 즉시 메모리 캡처합니다.
-  - **macOS**: 활성 모니터 영역에 대해 `screencapture -x -t bmp -R`로 비압축 고속 캡처하며 `NSFloatingWindowLevel` / `CanJoinAllSpaces`로 Space·전체화면 위에도 플로팅됩니다. Qt를 링크하지 않는 초경량 순수 C Carbon 리스너 `gipin-hotkey`로 대기 메모리를 최소화한 채 `Cmd+Shift+4`를 감지합니다.
+  - **macOS**: 활성 모니터 영역에 대해 `screencapture -x -t bmp -R`로 비압축 고속 캡처하며 `NSFloatingWindowLevel` / `CanJoinAllSpaces`로 Space·전체화면 위에도 플로팅됩니다. 앱 번들 실행 파일(`Gipin.app/Contents/MacOS/Gipin --hotkey`) 자체가 Qt·AppKit 없이 Carbon만 링크한 순수 C 리스너로 동작해, macOS 권한 화면에 `Gipin` 이름과 아이콘으로 표시되면서 대기 메모리를 최소화합니다.
 - **리사이즈 & 비율 자동 스냅**: 창 테두리·모서리 드래그로 자유롭게 크기를 조절할 수 있고, 리사이즈를 마치면 이미지 원본 비율에 딱 맞게 스냅되어 상단 제목표시줄이 좌우로 삐져나가지 않습니다.
 - **투명도 조절**: 상단 제목표시줄(32px)의 슬라이더 또는 투핑거 좌우 스크롤로 `15% ~ 100%` 사이에서 투명도를 부드럽게 조절할 수 있습니다.
 - **Hover 중앙 액션 버튼**: 창 위에 마우스를 올리면 이미지 정중앙에 `32×32px` 버튼 2개(클립보드 복사 / 지정 폴더 즉시 PNG 저장)가 나타납니다. Wayland에서는 `wl-copy`를 사용해 포커스 없이도 복사되고 창을 닫은 뒤에도 클립보드가 유지됩니다.
@@ -44,7 +44,7 @@ cmake --build build-rel
 ctest --test-dir build-rel --output-on-failure
 ```
 
-결과 번들은 `build-rel/Gipin.app`이며 `/Applications/Gipin.app`에 연결해 사용합니다. 번들 내부의 `Gipin.app/Contents/MacOS/gipin-hotkey`는 Qt 없이 Carbon `RegisterEventHotKey`만 사용해 `Cmd+Shift+4`를 대기하다가 입력 시에만 `Gipin`을 띄웁니다.
+결과 번들은 `build-rel/Gipin.app`이며 `/Applications/Gipin.app`에 설치해 사용합니다. `/Applications/Gipin.app/Contents/MacOS/Gipin --hotkey`는 Qt 없이 Carbon `RegisterEventHotKey`만 사용해 `Cmd+Shift+4`를 대기하다가 입력 시에만 번들 내부의 `GipinUI`를 띄웁니다.
 
 ### Windows (MSVC + Qt 6)
 
@@ -71,6 +71,7 @@ gipin --screenshots-dir ~/Pictures/gipin     # 빠른 저장 폴더 지정
 | 입력 | 동작 |
 | --- | --- |
 | 크롭 모드 드래그 놓기 | 선택 영역 즉시 플로팅 |
+| 크롭 모드 `Space` (드래그 전) | 현재 활성 창 즉시 캡처·플로팅 |
 | 크롭 모드 `Esc` / 우클릭 | 취소 |
 | 본체 또는 제목표시줄 드래그 | 창 이동 |
 | 테두리·모서리 드래그 | 창 리사이즈 (놓으면 원본 비율 자동 스냅) |

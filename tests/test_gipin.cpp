@@ -1,3 +1,4 @@
+#include "crop_overlay.hpp"
 #include "floating_pin_window.hpp"
 #include "gipin_core.hpp"
 
@@ -194,6 +195,55 @@ private slots:
 
         w1->close();
         w2->close();
+    }
+
+    void spaceCapturesActiveWindow() {
+        QImage full(1920, 1080, QImage::Format_RGB32);
+        full.fill(QColor(20, 30, 40));
+
+        // Mode 1: Rect-based crop (Windows / macOS)
+        gipin::ActiveWindowTarget rectTarget;
+        rectTarget.globalRect = QRect(120, 80, 640, 420);
+        gipin::CropOverlayWindow overlayRect(full, QRect(0, 0, 1920, 1080), rectTarget);
+        QPixmap gotPm;
+        std::optional<QRect> gotRect;
+        int count = 0;
+        QObject::connect(
+            &overlayRect,
+            &gipin::CropOverlayWindow::activeWindowSelected,
+            [&](const QPixmap &pm, const std::optional<QRect> &rect) {
+                ++count;
+                gotPm = pm;
+                gotRect = rect;
+            });
+        overlayRect.captureActiveWindow();
+        QCOMPARE(count, 1);
+        QCOMPARE(gotPm.size(), QSize(640, 420));
+        QCOMPARE(gotRect, std::optional<QRect>(QRect(120, 80, 640, 420)));
+
+        // Mode 2: Pre-captured window image (Linux KDE KWin)
+        QImage winImg(500, 320, QImage::Format_RGB32);
+        winImg.fill(QColor(80, 140, 210));
+        winImg.setDevicePixelRatio(2.0);
+        gipin::ActiveWindowTarget imgTarget;
+        imgTarget.capturedImage = winImg;
+        gipin::CropOverlayWindow overlayImg(full, QRect(0, 0, 1920, 1080), imgTarget);
+        QPixmap gotImgPm;
+        std::optional<QRect> gotImgRect;
+        int imgCount = 0;
+        QObject::connect(
+            &overlayImg,
+            &gipin::CropOverlayWindow::activeWindowSelected,
+            [&](const QPixmap &pm, const std::optional<QRect> &rect) {
+                ++imgCount;
+                gotImgPm = pm;
+                gotImgRect = rect;
+            });
+        overlayImg.captureActiveWindow();
+        QCOMPARE(imgCount, 1);
+        QCOMPARE(gotImgPm.size(), QSize(500, 320));
+        QCOMPARE(gotImgPm.devicePixelRatio(), 2.0);
+        QVERIFY(!gotImgRect.has_value());
     }
 };
 

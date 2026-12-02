@@ -17,6 +17,7 @@
 #include <QScreen>
 #include <QTextStream>
 
+#include <future>
 #include <optional>
 
 int main(int argc, char *argv[]) {
@@ -98,7 +99,16 @@ int main(int argc, char *argv[]) {
         return app.exec();
     }
 
+#if defined(GIPIN_HAVE_DBUS)
+    auto activeWindowFuture = std::async(std::launch::async, [dpr]() {
+        return gipin::captureActiveWindowTarget(dpr, nullptr);
+    });
     gipin::ScreenCaptureResult capture = gipin::captureCurrentScreen(dpr, screen);
+    gipin::ActiveWindowTarget activeWindow = activeWindowFuture.get();
+#else
+    gipin::ActiveWindowTarget activeWindow = gipin::captureActiveWindowTarget(dpr, screen);
+    gipin::ScreenCaptureResult capture = gipin::captureCurrentScreen(dpr, screen);
+#endif
     if (capture.image.isNull()) {
         return 0;
     }
@@ -112,27 +122,41 @@ int main(int argc, char *argv[]) {
         }
     }
 
-    auto *overlay = new gipin::CropOverlayWindow(capture.image, screenGeom);
+    auto *overlay = new gipin::CropOverlayWindow(capture.image, screenGeom, activeWindow);
     overlay->setAttribute(Qt::WA_DeleteOnClose, true);
+
+    auto showPinnedWindow = [screenGeom, opacity, screenshotsDir, icon](
+                                const QPixmap &cropped,
+                                const std::optional<QRect> &globalSel) {
+        if (cropped.isNull()) {
+            QApplication::quit();
+            return;
+        }
+        std::optional<QRect> targetGeom;
+        if (globalSel.has_value() && globalSel->isValid()) {
+            targetGeom = gipin::computePinnedWindowGeometry(*globalSel, screenGeom);
+        }
+        auto *window = new gipin::FloatingPinWindow(cropped, opacity, targetGeom, screenshotsDir);
+        if (!icon.isNull()) {
+            window->setWindowIcon(icon);
+        }
+        window->show();
+        window->raise();
+        window->activateWindow();
+    };
 
     QObject::connect(
         overlay,
         &gipin::CropOverlayWindow::regionSelected,
         &app,
-        [screenGeom, opacity, screenshotsDir, icon](const QPixmap &cropped, const QRect &globalSel) {
-            if (cropped.isNull()) {
-                QApplication::quit();
-                return;
-            }
-            const QRect targetGeom = gipin::computePinnedWindowGeometry(globalSel, screenGeom);
-            auto *window = new gipin::FloatingPinWindow(cropped, opacity, targetGeom, screenshotsDir);
-            if (!icon.isNull()) {
-                window->setWindowIcon(icon);
-            }
-            window->show();
-            window->raise();
-            window->activateWindow();
+        [showPinnedWindow](const QPixmap &cropped, const QRect &globalSel) {
+            showPinnedWindow(cropped, globalSel);
         });
+    QObject::connect(
+        overlay,
+        &gipin::CropOverlayWindow::activeWindowSelected,
+        &app,
+        showPinnedWindow);
     QObject::connect(overlay, &gipin::CropOverlayWindow::cancelled, &app, &QApplication::quit);
 
 #if defined(Q_OS_MACOS)

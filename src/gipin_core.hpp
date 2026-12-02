@@ -59,6 +59,15 @@ struct ScreenCaptureResult {
     QString screenName;
 };
 
+struct ActiveWindowTarget {
+    std::optional<QRect> globalRect;
+    QImage capturedImage;
+
+    bool isValid() const {
+        return !capturedImage.isNull() || (globalRect.has_value() && globalRect->isValid());
+    }
+};
+
 double clampOpacity(double value);
 
 Qt::Edges detectResizeEdges(const QPoint &pos, const QRect &rect, int margin = kResizeMargin);
@@ -109,6 +118,7 @@ QImage buildQImageFromKWinRaw(
 
 ScreenCaptureResult captureActiveScreenViaKWinDBus(double fallbackDpr = 1.0);
 ScreenCaptureResult captureCurrentScreen(double fallbackDpr = 1.0, QScreen *targetScreen = nullptr);
+ActiveWindowTarget captureActiveWindowTarget(double fallbackDpr = 1.0, QScreen *targetScreen = nullptr);
 
 QByteArray pixmapToPngBytes(const QPixmap &pixmap);
 bool copyPixmapToClipboard(const QPixmap &pixmap);

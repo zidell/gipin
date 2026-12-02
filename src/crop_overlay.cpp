@@ -17,10 +17,12 @@ namespace gipin {
 CropOverlayWindow::CropOverlayWindow(
     const QImage &screenshot,
     const QRect &screenGeometry,
+    const ActiveWindowTarget &activeWindow,
     QWidget *parent)
     : QWidget(parent),
       screenshot_(screenshot),
-      screenGeometry_(screenGeometry) {
+      screenGeometry_(screenGeometry),
+      activeWindow_(activeWindow) {
     setWindowTitle(QStringLiteral("%1 Capture").arg(QString::fromLatin1(kAppName)));
     setObjectName(QStringLiteral("GipinCropOverlay"));
 #if defined(Q_OS_WIN)
@@ -34,6 +36,41 @@ CropOverlayWindow::CropOverlayWindow(
 
     auto *escShortcut = new QShortcut(QKeySequence(Qt::Key_Escape), this);
     connect(escShortcut, &QShortcut::activated, this, &CropOverlayWindow::cancel);
+
+    auto *spaceShortcut = new QShortcut(QKeySequence(Qt::Key_Space), this);
+    connect(spaceShortcut, &QShortcut::activated, this, &CropOverlayWindow::captureActiveWindow);
+}
+
+void CropOverlayWindow::captureActiveWindow() {
+    if (dragging_ || !activeWindow_.isValid()) {
+        return;
+    }
+
+    if (!activeWindow_.capturedImage.isNull()) {
+        QPixmap pm = QPixmap::fromImage(activeWindow_.capturedImage);
+        if (activeWindow_.capturedImage.devicePixelRatio() > 0.0) {
+            pm.setDevicePixelRatio(activeWindow_.capturedImage.devicePixelRatio());
+        }
+        emit activeWindowSelected(pm, activeWindow_.globalRect);
+        hide();
+        close();
+        return;
+    }
+
+    if (activeWindow_.globalRect.has_value()) {
+        const QRect clippedGlobal = activeWindow_.globalRect->intersected(screenGeometry_);
+        if (clippedGlobal.width() < kMinCropSize || clippedGlobal.height() < kMinCropSize) {
+            return;
+        }
+        const QRect localSel = clippedGlobal.translated(-screenGeometry_.topLeft());
+        const QPixmap cropped = cropPixmapForLogicalRect(screenshot_, localSel, size());
+        if (cropped.isNull()) {
+            return;
+        }
+        emit activeWindowSelected(cropped, clippedGlobal);
+        hide();
+        close();
+    }
 }
 
 QRect CropOverlayWindow::selectionRect() const {

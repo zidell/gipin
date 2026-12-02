@@ -7,7 +7,9 @@
     <key>CFBundleDisplayName</key>
     <string>Gipin</string>
     <key>CFBundleExecutable</key>
-    <string>${MACOSX_BUNDLE_EXECUTABLE_NAME}</string>
+    <string>Gipin</string>
+    <key>CFBundleIconFile</key>
+    <string>Gipin</string>
     <key>CFBundleIdentifier</key>
     <string>dev.zidell.Gipin</string>
     <key>CFBundleInfoDictionaryVersion</key>
