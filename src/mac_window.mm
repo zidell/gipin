@@ -27,15 +27,26 @@ void configureMacOverlayWindow(QWidget *widget) {
     if (!nsWin) {
         return;
     }
-    [nsWin setLevel:NSScreenSaverWindowLevel];
+    [nsWin setLevel:NSMainMenuWindowLevel + 1];
     [nsWin setCollectionBehavior:
                NSWindowCollectionBehaviorCanJoinAllSpaces |
                NSWindowCollectionBehaviorFullScreenAuxiliary |
                NSWindowCollectionBehaviorStationary];
     [nsWin setHasShadow:NO];
     [nsWin setAnimationBehavior:NSWindowAnimationBehaviorNone];
-    [NSApp activateIgnoringOtherApps:YES];
-    [nsWin makeKeyAndOrderFront:nil];
+    [nsWin setAcceptsMouseMovedEvents:YES];
+    [nsWin setIgnoresMouseEvents:NO];
+
+    void (^activateOverlay)(void) = ^{
+        [[NSRunningApplication currentApplication]
+            activateWithOptions:NSApplicationActivateAllWindows |
+                                NSApplicationActivateIgnoringOtherApps];
+        [NSApp activateIgnoringOtherApps:YES];
+        [nsWin makeKeyAndOrderFront:nil];
+        [nsWin orderFrontRegardless];
+    };
+    activateOverlay();
+    dispatch_async(dispatch_get_main_queue(), activateOverlay);
 }
 
 void configureMacFloatingWindow(QWidget *widget) {
@@ -49,6 +60,7 @@ void configureMacFloatingWindow(QWidget *widget) {
                NSWindowCollectionBehaviorFullScreenAuxiliary];
     [nsWin setHidesOnDeactivate:NO];
     [nsWin setAnimationBehavior:NSWindowAnimationBehaviorNone];
+    [nsWin orderFrontRegardless];
 }
 
 }  // namespace gipin

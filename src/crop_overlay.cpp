@@ -104,6 +104,13 @@ void CropOverlayWindow::mousePressEvent(QMouseEvent *event) {
 }
 
 void CropOverlayWindow::mouseMoveEvent(QMouseEvent *event) {
+    if (!dragging_ && (event->buttons() & Qt::LeftButton)) {
+        dragging_ = true;
+        origin_ = event->position().toPoint();
+        current_ = origin_;
+        update();
+        return;
+    }
     if (dragging_) {
         current_ = event->position().toPoint();
         update();
