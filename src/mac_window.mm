@@ -1,5 +1,7 @@
 #include "mac_window.hpp"
 
+#include <QGuiApplication>
+
 #import <AppKit/AppKit.h>
 
 namespace gipin {
@@ -7,7 +9,7 @@ namespace gipin {
 namespace {
 
 NSWindow *nsWindowForWidget(QWidget *widget) {
-    if (!widget) {
+    if (!widget || QGuiApplication::platformName() != QLatin1String("cocoa")) {
         return nil;
     }
     widget->winId();
