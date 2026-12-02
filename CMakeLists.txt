@@ -34,7 +34,7 @@ if(MSVC)
 endif()
 
 if(APPLE)
-    enable_language(OBJC OBJCXX)
+    enable_language(OBJCXX)
     target_sources(gipin_lib PRIVATE src/mac_window.hpp src/mac_window.mm)
     target_link_libraries(gipin_lib PUBLIC "-framework AppKit")
 endif()
@@ -47,10 +47,10 @@ if(APPLE)
         OUTPUT_NAME Gipin
         MACOSX_BUNDLE_INFO_PLIST ${CMAKE_CURRENT_SOURCE_DIR}/cmake/Info.plist.in
     )
-    # Minimal pure-ObjC Carbon hotkey listener (no Qt linkage, minimal idle RSS).
-    add_executable(gipin-hotkey src/mac_hotkey_daemon.m)
+    # Minimal pure-C Carbon hotkey listener (no Qt or AppKit linkage, ~5MB physical footprint).
+    add_executable(gipin-hotkey src/mac_hotkey_daemon.c)
     set_target_properties(gipin-hotkey PROPERTIES AUTOMOC OFF)
-    target_link_libraries(gipin-hotkey PRIVATE "-framework AppKit" "-framework Carbon")
+    target_link_libraries(gipin-hotkey PRIVATE "-framework Carbon")
     add_dependencies(gipin-hotkey gipin)
     add_custom_command(TARGET gipin-hotkey POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:gipin-hotkey>

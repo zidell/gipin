@@ -1,6 +1,4 @@
-#import <AppKit/AppKit.h>
-#import <Carbon/Carbon.h>
-
+#include <Carbon/Carbon.h>
 #include <libgen.h>
 #include <limits.h>
 #include <mach-o/dyld.h>
@@ -60,53 +58,52 @@ static OSStatus handle_hotkey(EventHandlerCallRef next_handler, EventRef event, 
 }
 
 int main(int argc, char *argv[]) {
-    @autoreleasepool {
-        if (resolve_gipin_binary(argc, argv) != 0) {
-            fprintf(stderr, "gipin-hotkey: failed to resolve Gipin binary path\n");
-            return 1;
-        }
+    if (resolve_gipin_binary(argc, argv) != 0) {
+        fprintf(stderr, "gipin-hotkey: failed to resolve Gipin binary path\n");
+        return 1;
+    }
 
-        signal(SIGCHLD, SIG_IGN);
+    signal(SIGCHLD, SIG_IGN);
 
-        NSApplication *app = [NSApplication sharedApplication];
-        [app setActivationPolicy:NSApplicationActivationPolicyProhibited];
+    EventTypeSpec event_type;
+    event_type.eventClass = kEventClassKeyboard;
+    event_type.eventKind = kEventHotKeyPressed;
 
-        EventTypeSpec event_type;
-        event_type.eventClass = kEventClassKeyboard;
-        event_type.eventKind = kEventHotKeyPressed;
+    EventHandlerRef handler_ref = NULL;
+    if (InstallApplicationEventHandler(&handle_hotkey, 1, &event_type, NULL, &handler_ref) != noErr) {
+        fprintf(stderr, "gipin-hotkey: failed to install event handler\n");
+        return 1;
+    }
 
-        EventHandlerRef handler_ref = NULL;
-        if (InstallApplicationEventHandler(&handle_hotkey, 1, &event_type, NULL, &handler_ref) != noErr) {
-            fprintf(stderr, "gipin-hotkey: failed to install event handler\n");
-            return 1;
-        }
+    EventHotKeyID hk_id;
+    hk_id.signature = 'GIPN';
+    hk_id.id = 1;
 
-        EventHotKeyID hk_id;
-        hk_id.signature = 'GIPN';
-        hk_id.id = 1;
+    EventHotKeyRef hotkey_ref = NULL;
+    // Cmd+Shift+4 (kVK_ANSI_4 = 0x15)
+    if (RegisterEventHotKey(
+            kVK_ANSI_4,
+            cmdKey | shiftKey,
+            hk_id,
+            GetApplicationEventTarget(),
+            0,
+            &hotkey_ref) != noErr) {
+        fprintf(stderr, "gipin-hotkey: failed to register Cmd+Shift+4\n");
+        RemoveEventHandler(handler_ref);
+        return 1;
+    }
 
-        EventHotKeyRef hotkey_ref = NULL;
-        // Cmd+Shift+4 (kVK_ANSI_4 = 0x15)
-        if (RegisterEventHotKey(
-                kVK_ANSI_4,
-                cmdKey | shiftKey,
-                hk_id,
-                GetApplicationEventTarget(),
-                0,
-                &hotkey_ref) != noErr) {
-            fprintf(stderr, "gipin-hotkey: failed to register Cmd+Shift+4\n");
-            RemoveEventHandler(handler_ref);
-            return 1;
-        }
+    EventRef event = NULL;
+    while (ReceiveNextEvent(0, NULL, kEventDurationForever, true, &event) == noErr) {
+        SendEventToEventTarget(event, GetEventDispatcherTarget());
+        ReleaseEvent(event);
+    }
 
-        [app run];
-
-        if (hotkey_ref) {
-            UnregisterEventHotKey(hotkey_ref);
-        }
-        if (handler_ref) {
-            RemoveEventHandler(handler_ref);
-        }
+    if (hotkey_ref) {
+        UnregisterEventHotKey(hotkey_ref);
+    }
+    if (handler_ref) {
+        RemoveEventHandler(handler_ref);
     }
     return 0;
 }
