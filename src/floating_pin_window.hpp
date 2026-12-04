@@ -42,7 +42,6 @@ public:
     // Accessors for unit tests
     QWidget *toolbarWidget() const { return toolbar_; }
     QWidget *actionOverlayWidget() const { return actionOverlay_; }
-    QPushButton *copyButton() const { return copyBtn_; }
     QPushButton *saveButton() const { return saveBtn_; }
     QSlider *opacitySlider() const { return slider_; }
     void setHoveredForTest(bool hovered);
@@ -98,14 +97,11 @@ private:
     QPushButton *closeBtn_ = nullptr;
 
     QWidget *actionOverlay_ = nullptr;
-    QPushButton *copyBtn_ = nullptr;
     QPushButton *saveBtn_ = nullptr;
-    QIcon copyIcon_;
     QIcon saveIcon_;
     QIcon checkIcon_;
 
     QTimer statusFlashTimer_;
-    QTimer copyFeedbackTimer_;
     QTimer saveFeedbackTimer_;
     QTimer snapTimer_;
 };

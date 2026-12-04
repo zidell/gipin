@@ -168,7 +168,7 @@ private slots:
         QCOMPARE(w2->toolbarWidget()->width(), 120);
 
         QVERIFY(w1->actionOverlayWidget()->isHidden());
-        QCOMPARE(w1->copyButton()->size(), QSize(32, 32));
+        QCOMPARE(w1->actionOverlayWidget()->size(), QSize(32, 32));
         QCOMPARE(w1->saveButton()->size(), QSize(32, 32));
 
         w1->show();

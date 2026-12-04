@@ -142,6 +142,7 @@ int main(int argc, char *argv[]) {
         }
         window->show();
         gipin::forceActivatePlatformWindow(window);
+        window->copyToClipboard();
     };
 
     QObject::connect(

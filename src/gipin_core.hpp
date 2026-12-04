@@ -37,7 +37,6 @@ inline constexpr int kCornerRadius = 7;
 inline constexpr int kSnapDelayMs = 90;
 
 inline constexpr int kActionButtonSize = 32;
-inline constexpr int kActionButtonGap = 10;
 
 inline constexpr double kOpacityPixelDivisor = 420.0;
 inline constexpr double kOpacityAngleDivisor = 4000.0;

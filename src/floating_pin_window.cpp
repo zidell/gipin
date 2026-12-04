@@ -43,13 +43,6 @@ FloatingPinWindow::FloatingPinWindow(
     statusFlashTimer_.setSingleShot(true);
     connect(&statusFlashTimer_, &QTimer::timeout, this, &FloatingPinWindow::restoreOpacityLabel);
 
-    copyFeedbackTimer_.setSingleShot(true);
-    connect(&copyFeedbackTimer_, &QTimer::timeout, this, [this]() {
-        if (copyBtn_) {
-            copyBtn_->setIcon(copyIcon_);
-        }
-    });
-
     saveFeedbackTimer_.setSingleShot(true);
     connect(&saveFeedbackTimer_, &QTimer::timeout, this, [this]() {
         if (saveBtn_) {
@@ -171,7 +164,6 @@ void FloatingPinWindow::buildToolbar() {
 }
 
 void FloatingPinWindow::buildActionOverlay() {
-    copyIcon_ = makeVectorIcon(QStringLiteral("copy"), 18);
     saveIcon_ = makeVectorIcon(QStringLiteral("save"), 18);
     checkIcon_ = makeVectorIcon(QStringLiteral("check"), 18);
 
@@ -182,22 +174,7 @@ void FloatingPinWindow::buildActionOverlay() {
 
     auto *layout = new QHBoxLayout(actionOverlay_);
     layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(kActionButtonGap);
-
-    copyBtn_ = new QPushButton(actionOverlay_);
-    copyBtn_->setObjectName(QStringLiteral("GipinActionButton"));
-    copyBtn_->setIcon(copyIcon_);
-    copyBtn_->setIconSize(QSize(18, 18));
-    copyBtn_->setFixedSize(kActionButtonSize, kActionButtonSize);
-#if defined(Q_OS_MACOS)
-    copyBtn_->setToolTip(QStringLiteral("클립보드에 복사 (⌘C)"));
-#else
-    copyBtn_->setToolTip(QStringLiteral("클립보드에 복사 (Ctrl+C)"));
-#endif
-    copyBtn_->setFocusPolicy(Qt::NoFocus);
-    copyBtn_->setCursor(Qt::PointingHandCursor);
-    connect(copyBtn_, &QPushButton::clicked, this, &FloatingPinWindow::copyToClipboard);
-    layout->addWidget(copyBtn_);
+    layout->setSpacing(0);
 
     saveBtn_ = new QPushButton(actionOverlay_);
     saveBtn_->setObjectName(QStringLiteral("GipinActionButton"));
@@ -228,7 +205,7 @@ void FloatingPinWindow::buildActionOverlay() {
             background-color: rgba(30, 35, 44, 245);
         }
     )"));
-    actionOverlay_->setFixedSize(kActionButtonSize * 2 + kActionButtonGap, kActionButtonSize);
+    actionOverlay_->setFixedSize(kActionButtonSize, kActionButtonSize);
     actionOverlay_->installEventFilter(this);
     actionOverlay_->hide();
 }
@@ -450,8 +427,6 @@ void FloatingPinWindow::scaleBy(double factor) {
 
 void FloatingPinWindow::copyToClipboard() {
     if (copyPixmapToClipboard(pixmap_)) {
-        copyBtn_->setIcon(checkIcon_);
-        copyFeedbackTimer_.start(1000);
         flashStatus(QStringLiteral("복사"));
     } else {
         flashStatus(QStringLiteral("실패"));
