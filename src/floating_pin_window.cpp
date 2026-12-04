@@ -220,7 +220,7 @@ void FloatingPinWindow::applyToolbarStyle() {
     toolbar_->setStyleSheet(QStringLiteral(R"(
         QWidget#GipinToolbar {
             background-color: rgba(24, 26, 31, %1);
-            border: 1px solid rgba(255, 255, 255, %2);
+            border: 1px solid rgba(128, 128, 128, %2);
             border-bottom: none;
             border-top-left-radius: %3px;
             border-top-right-radius: %3px;
@@ -538,8 +538,8 @@ void FloatingPinWindow::paintEvent(QPaintEvent *) {
     painter.drawPixmap(targetRect, pixmap_, QRectF(pixmap_.rect()));
     painter.restore();
 
-    const int borderAlpha = static_cast<int>(std::lround(135.0 * std::max(0.35, opacity_)));
-    painter.setPen(QPen(QColor(255, 255, 255, borderAlpha), 1.0));
+    const int borderAlpha = static_cast<int>(std::lround(200.0 * std::max(0.35, opacity_)));
+    painter.setPen(QPen(QColor(128, 128, 128, borderAlpha), 1.0));
     painter.drawRect(targetRect.adjusted(0.5, 0.5, -0.5, -0.5));
 }
 
