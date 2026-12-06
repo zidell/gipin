@@ -2,7 +2,6 @@
 
 #include "gipin_core.hpp"
 
-#include <QIcon>
 #include <QLabel>
 #include <QPixmap>
 #include <QPointF>
@@ -41,8 +40,6 @@ public:
 
     // Accessors for unit tests
     QWidget *toolbarWidget() const { return toolbar_; }
-    QWidget *actionOverlayWidget() const { return actionOverlay_; }
-    QPushButton *saveButton() const { return saveBtn_; }
     QSlider *opacitySlider() const { return slider_; }
     void setHoveredForTest(bool hovered);
     void snapWindowToImageAspect();
@@ -65,7 +62,6 @@ private:
     QSize computeLogicalImageSize() const;
     void syncZoomScaleFromSize();
     void buildToolbar();
-    void buildActionOverlay();
     void applyToolbarStyle();
     void setupShortcuts();
     QRect canvasRect() const;
@@ -96,13 +92,7 @@ private:
     QPushButton *resetBtn_ = nullptr;
     QPushButton *closeBtn_ = nullptr;
 
-    QWidget *actionOverlay_ = nullptr;
-    QPushButton *saveBtn_ = nullptr;
-    QIcon saveIcon_;
-    QIcon checkIcon_;
-
     QTimer statusFlashTimer_;
-    QTimer saveFeedbackTimer_;
     QTimer snapTimer_;
 };
 

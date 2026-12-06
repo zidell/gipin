@@ -148,7 +148,7 @@ private slots:
         QVERIFY(png.startsWith("\x89PNG\r\n\x1a\n"));
     }
 
-    void windowTitlebarHoverButtonsAndQuickSave() {
+    void windowTitlebarWithoutCenterButtonsAndQuickSave() {
         QPixmap pm1(640, 360);
         pm1.fill(QColor(40, 120, 220));
         QPixmap pm2(120, 100);
@@ -167,23 +167,17 @@ private slots:
         QCOMPARE(w2->size(), QSize(120, 100 + gipin::kToolbarHeight));
         QCOMPARE(w2->toolbarWidget()->width(), 120);
 
-        QVERIFY(w1->actionOverlayWidget()->isHidden());
-        QCOMPARE(w1->actionOverlayWidget()->size(), QSize(32, 32));
-        QCOMPARE(w1->saveButton()->size(), QSize(32, 32));
-
         w1->show();
         w1->setHoveredForTest(true);
         QCoreApplication::processEvents();
-        QVERIFY(!w1->actionOverlayWidget()->isHidden());
-        const double cx = w1->actionOverlayWidget()->x() + w1->actionOverlayWidget()->width() / 2.0;
-        const double cy = w1->actionOverlayWidget()->y() + w1->actionOverlayWidget()->height() / 2.0;
-        QVERIFY(std::abs(cx - 320.0) <= 1.5);
-        QVERIFY(std::abs(cy - (gipin::kToolbarHeight + 180.0)) <= 1.5);
+        QVERIFY(!w1->findChild<QWidget *>(QStringLiteral("GipinActionOverlay")));
+        QVERIFY(!w1->findChild<QPushButton *>(QStringLiteral("GipinActionButton")));
 
         const QString saved = w1->quickSaveToScreenshots();
         QVERIFY(!saved.isEmpty());
         QVERIFY(QFileInfo::exists(saved));
         QVERIFY(QFileInfo(saved).size() > 0);
+        QCOMPARE(QImage(saved), pm1.toImage());
 
         w1->resize(900, 360 + gipin::kToolbarHeight);
         QCoreApplication::processEvents();

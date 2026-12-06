@@ -46,7 +46,7 @@ int main(int argc, char *argv[]) {
         QStringLiteral("X,Y,W,H"));
     QCommandLineOption shotsDirOpt(
         QStringLiteral("screenshots-dir"),
-        QStringLiteral("빠른 저장 폴더 경로 (환경변수 GIPIN_SCREENSHOTS_DIR 지원)"),
+        QStringLiteral("자동 저장 폴더 경로 (환경변수 GIPIN_SCREENSHOTS_DIR 지원)"),
         QStringLiteral("dir"),
         gipin::defaultScreenshotsDir());
 
@@ -143,6 +143,7 @@ int main(int argc, char *argv[]) {
         window->show();
         gipin::forceActivatePlatformWindow(window);
         window->copyToClipboard();
+        window->quickSaveToScreenshots();
     };
 
     QObject::connect(

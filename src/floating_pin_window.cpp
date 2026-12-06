@@ -43,13 +43,6 @@ FloatingPinWindow::FloatingPinWindow(
     statusFlashTimer_.setSingleShot(true);
     connect(&statusFlashTimer_, &QTimer::timeout, this, &FloatingPinWindow::restoreOpacityLabel);
 
-    saveFeedbackTimer_.setSingleShot(true);
-    connect(&saveFeedbackTimer_, &QTimer::timeout, this, [this]() {
-        if (saveBtn_) {
-            saveBtn_->setIcon(saveIcon_);
-        }
-    });
-
     snapTimer_.setSingleShot(true);
     connect(&snapTimer_, &QTimer::timeout, this, &FloatingPinWindow::snapWindowToImageAspect);
 
@@ -64,7 +57,6 @@ FloatingPinWindow::FloatingPinWindow(
 
     logicalImageSize_ = computeLogicalImageSize();
     buildToolbar();
-    buildActionOverlay();
     setupShortcuts();
 
     QScreen *scr = QGuiApplication::screenAt(QCursor::pos());
@@ -161,53 +153,6 @@ void FloatingPinWindow::buildToolbar() {
     toolbar_->installEventFilter(this);
     grip_->installEventFilter(this);
     opacityLabel_->installEventFilter(this);
-}
-
-void FloatingPinWindow::buildActionOverlay() {
-    saveIcon_ = makeVectorIcon(QStringLiteral("save"), 18);
-    checkIcon_ = makeVectorIcon(QStringLiteral("check"), 18);
-
-    actionOverlay_ = new QWidget(this);
-    actionOverlay_->setObjectName(QStringLiteral("GipinActionOverlay"));
-    actionOverlay_->setAttribute(Qt::WA_TranslucentBackground, true);
-    actionOverlay_->setMouseTracking(true);
-
-    auto *layout = new QHBoxLayout(actionOverlay_);
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(0);
-
-    saveBtn_ = new QPushButton(actionOverlay_);
-    saveBtn_->setObjectName(QStringLiteral("GipinActionButton"));
-    saveBtn_->setIcon(saveIcon_);
-    saveBtn_->setIconSize(QSize(18, 18));
-    saveBtn_->setFixedSize(kActionButtonSize, kActionButtonSize);
-    saveBtn_->setToolTip(QStringLiteral("저장 (%1)").arg(screenshotsDir_));
-    saveBtn_->setFocusPolicy(Qt::NoFocus);
-    saveBtn_->setCursor(Qt::PointingHandCursor);
-    connect(saveBtn_, &QPushButton::clicked, this, &FloatingPinWindow::quickSaveToScreenshots);
-    layout->addWidget(saveBtn_);
-
-    actionOverlay_->setStyleSheet(QStringLiteral(R"(
-        QWidget#GipinActionOverlay {
-            background: transparent;
-        }
-        QPushButton#GipinActionButton {
-            background-color: rgba(20, 22, 28, 205);
-            border: 1px solid rgba(255, 255, 255, 95);
-            border-radius: 10px;
-            padding: 0;
-        }
-        QPushButton#GipinActionButton:hover {
-            background-color: rgba(45, 52, 66, 235);
-            border: 1px solid rgba(147, 197, 253, 210);
-        }
-        QPushButton#GipinActionButton:pressed {
-            background-color: rgba(30, 35, 44, 245);
-        }
-    )"));
-    actionOverlay_->setFixedSize(kActionButtonSize, kActionButtonSize);
-    actionOverlay_->installEventFilter(this);
-    actionOverlay_->hide();
 }
 
 void FloatingPinWindow::applyToolbarStyle() {
@@ -314,19 +259,6 @@ void FloatingPinWindow::layoutOverlays() {
     opacityLabel_->setVisible(barRect.width() >= 170);
     resetBtn_->setVisible(barRect.width() >= 210);
     toolbar_->setGeometry(barRect);
-
-    const int overlayW = actionOverlay_->width();
-    const int overlayH = actionOverlay_->height();
-    const bool fits = imageRect.width() >= overlayW + 12 && imageRect.height() >= overlayH + 12;
-    if (hovered_ && fits) {
-        const int cx = static_cast<int>(std::lround(imageRect.x() + (imageRect.width() - overlayW) / 2.0));
-        const int cy = static_cast<int>(std::lround(imageRect.y() + (imageRect.height() - overlayH) / 2.0));
-        actionOverlay_->move(cx, cy);
-        actionOverlay_->show();
-        actionOverlay_->raise();
-    } else {
-        actionOverlay_->hide();
-    }
 }
 
 void FloatingPinWindow::setOpacityValue(double value) {
@@ -441,8 +373,6 @@ QString FloatingPinWindow::quickSaveToScreenshots() {
     }
     const QString dest = nextScreenshotPath(screenshotsDir_);
     if (pixmap_.save(dest, "PNG")) {
-        saveBtn_->setIcon(checkIcon_);
-        saveFeedbackTimer_.start(1000);
         flashStatus(QStringLiteral("저장"));
         return dest;
     }
@@ -464,7 +394,7 @@ void FloatingPinWindow::saveImageDialog() {
 }
 
 bool FloatingPinWindow::eventFilter(QObject *watched, QEvent *event) {
-    if (watched == toolbar_ || watched == grip_ || watched == opacityLabel_ || watched == actionOverlay_) {
+    if (watched == toolbar_ || watched == grip_ || watched == opacityLabel_) {
         const QEvent::Type etype = event->type();
         if (etype == QEvent::MouseMove) {
             auto *me = static_cast<QMouseEvent *>(event);
@@ -475,7 +405,7 @@ bool FloatingPinWindow::eventFilter(QObject *watched, QEvent *event) {
                 beginMoveOrResize(mapFromGlobal(me->globalPosition().toPoint()), me->globalPosition())) {
                 return true;
             }
-        } else if (etype == QEvent::MouseButtonDblClick && watched != actionOverlay_) {
+        } else if (etype == QEvent::MouseButtonDblClick) {
             auto *me = static_cast<QMouseEvent *>(event);
             if (me->button() == Qt::LeftButton) {
                 resetOriginalSize();

@@ -1,7 +1,6 @@
 #pragma once
 
 #include <QByteArray>
-#include <QColor>
 #include <QDateTime>
 #include <QIcon>
 #include <QImage>
@@ -35,8 +34,6 @@ inline constexpr double kMaxOpacity = 1.0;
 inline constexpr double kDefaultOpacity = 1.0;
 inline constexpr int kCornerRadius = 7;
 inline constexpr int kSnapDelayMs = 90;
-
-inline constexpr int kActionButtonSize = 32;
 
 inline constexpr double kOpacityPixelDivisor = 420.0;
 inline constexpr double kOpacityAngleDivisor = 4000.0;
@@ -123,7 +120,6 @@ ActiveWindowTarget captureActiveWindowTarget(double fallbackDpr = 1.0, QScreen *
 QByteArray pixmapToPngBytes(const QPixmap &pixmap);
 bool copyPixmapToClipboard(const QPixmap &pixmap);
 
-QIcon makeVectorIcon(const QString &kind, int size = 18, const QColor &color = QColor(245, 248, 255));
 QIcon loadAppIcon();
 void forceActivatePlatformWindow(QWidget *widget);
 

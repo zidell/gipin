@@ -9,9 +9,6 @@
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QMimeData>
-#include <QPainter>
-#include <QPainterPath>
-#include <QPen>
 #include <QProcess>
 #include <QScreen>
 #include <QStandardPaths>
@@ -719,50 +716,6 @@ bool copyPixmapToClipboard(const QPixmap &pixmap) {
         return true;
     }
     return false;
-}
-
-QIcon makeVectorIcon(const QString &kind, int size, const QColor &color) {
-    QPixmap pm(size * 2, size * 2);
-    pm.setDevicePixelRatio(2.0);
-    pm.fill(Qt::transparent);
-
-    QPainter painter(&pm);
-    painter.setRenderHint(QPainter::Antialiasing, true);
-    QPen pen(color, 1.7, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
-    painter.setPen(pen);
-    painter.setBrush(Qt::NoBrush);
-
-    if (kind == QLatin1String("copy")) {
-        painter.drawRoundedRect(QRectF(6.0, 5.5, 8.5, 10.0), 1.6, 1.6);
-        QPainterPath path;
-        path.moveTo(4.5, 12.5);
-        path.lineTo(3.5, 12.5);
-        path.quadTo(2.5, 12.5, 2.5, 11.5);
-        path.lineTo(2.5, 3.5);
-        path.quadTo(2.5, 2.5, 3.5, 2.5);
-        path.lineTo(10.5, 2.5);
-        path.quadTo(11.5, 2.5, 11.5, 3.5);
-        painter.drawPath(path);
-    } else if (kind == QLatin1String("save")) {
-        painter.drawLine(QPointF(9.0, 3.0), QPointF(9.0, 11.2));
-        painter.drawLine(QPointF(5.8, 8.2), QPointF(9.0, 11.4));
-        painter.drawLine(QPointF(12.2, 8.2), QPointF(9.0, 11.4));
-        QPainterPath tray;
-        tray.moveTo(3.2, 12.0);
-        tray.lineTo(3.2, 14.2);
-        tray.quadTo(3.2, 15.2, 4.2, 15.2);
-        tray.lineTo(13.8, 15.2);
-        tray.quadTo(14.8, 15.2, 14.8, 14.2);
-        tray.lineTo(14.8, 12.0);
-        painter.drawPath(tray);
-    } else if (kind == QLatin1String("check")) {
-        painter.setPen(QPen(QColor(110, 231, 183), 2.1, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-        painter.drawLine(QPointF(4.0, 9.5), QPointF(7.6, 13.0));
-        painter.drawLine(QPointF(7.6, 13.0), QPointF(14.2, 5.2));
-    }
-
-    painter.end();
-    return QIcon(pm);
 }
 
 QIcon loadAppIcon() {
