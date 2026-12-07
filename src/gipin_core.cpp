@@ -246,6 +246,10 @@ QString defaultScreenshotsDir() {
         }
         return env;
     }
+    return osDefaultScreenshotsDir();
+}
+
+QString osDefaultScreenshotsDir() {
 #if defined(Q_OS_MACOS)
     const QString sharedMacDir = QStringLiteral("/Volumes/Crucial X6/ssh-storage/screenshots");
     if (QFileInfo::exists(QStringLiteral("/Volumes/Crucial X6/ssh-storage"))) {

@@ -35,6 +35,8 @@ cd gipin
 - `~/.local/bin/gipin`
 - `~/.local/share/applications/dev.zidell.Gipin.desktop`
 - `~/.local/share/icons/hicolor/scalable/apps/dev.zidell.Gipin.svg`
+- `~/.local/share/doc/gipin/readme.txt` (설치 안내)
+- `~/.config/gipin/config.toml` (없을 때만 주석 포함 기본 파일 생성)
 
 ### macOS
 
@@ -44,7 +46,7 @@ cmake --build build-rel
 ctest --test-dir build-rel --output-on-failure
 ```
 
-결과 번들은 `build-rel/Gipin.app`이며 `/Applications/Gipin.app`에 설치해 사용합니다. `/Applications/Gipin.app/Contents/MacOS/Gipin --hotkey`는 Qt 없이 Carbon `RegisterEventHotKey`만 사용해 `Cmd+Shift+4`를 대기하다가 입력 시에만 번들 내부의 `GipinUI`를 띄웁니다.
+결과 번들은 `build-rel/Gipin.app`이며 `/Applications/Gipin.app`에 설치해 사용합니다. `/Applications/Gipin.app/Contents/MacOS/Gipin --hotkey`는 Qt 없이 Carbon `RegisterEventHotKey`만 사용해 `Cmd+Shift+4`를 대기하다가 입력 시에만 번들 내부의 `GipinUI`를 띄웁니다. 단축키는 `config.toml`의 `mac_hotkey`로 바꿀 수 있습니다.
 
 ### Windows (MSVC + Qt 6)
 
@@ -54,19 +56,51 @@ cmake --build build-win-release
 windeployqt --release build-win-release\gipin.exe
 ```
 
+빌드하면 `readme.txt`가 `gipin.exe` 옆에 복사됩니다.
+
 ## 실행
 
 ```bash
 gipin                                        # 영역 크롭 후 플로팅
 gipin /path/to/image.png                     # 기존 이미지 파일 바로 플로팅
-gipin --opacity 0.75                         # 초기 투명도 지정 (0.15 ~ 1.0)
+gipin --opacity 0.75                         # 이번 실행의 초기 투명도 (0.15 ~ 1.0)
 gipin --geometry 640,372,820,568             # 초기 위치·크기 지정 (X,Y,W,H)
-gipin --screenshots-dir ~/Pictures/gipin     # 자동 저장 폴더 지정
+gipin --screenshots-dir ~/Pictures/gipin     # 이번 실행의 자동 저장 폴더
 ```
 
 캡처 파일은 `gipin-YYYYMMDD-HHMMSS.png` 이름으로 저장되며, 이름이 겹치면 번호를 붙입니다. 기존 이미지 파일을 열 때는 자동 복사·저장하지 않습니다.
 
-자동 저장 폴더는 환경변수 `GIPIN_SCREENSHOTS_DIR`로도 지정할 수 있으며, 미지정 시 `~/ssh-storage/screenshots`를 사용합니다.
+## 환경설정
+
+[Agent Discoverable Config](https://github.com/zidell/agent-discoverable-config) 컨벤션을 따릅니다. 사람이든 AI 에이전트든 설치된 앱만으로 설정 파일을 찾아 고칠 수 있게 하는 것이 목표입니다.
+
+| OS | 실제 사용자 설정 파일 | 설치 안내(`readme.txt`) |
+| --- | --- | --- |
+| Linux | `${XDG_CONFIG_HOME:-~/.config}/gipin/config.toml` | `~/.local/share/doc/gipin/readme.txt` (prefix 설치 시 `<prefix>/share/doc/gipin/`) |
+| macOS | `~/Library/Application Support/gipin/config.toml` | `Gipin.app/Contents/Resources/readme.txt` |
+| Windows | `%APPDATA%\gipin\config.toml` | `gipin.exe` 옆 `readme.txt` |
+
+설정 파일은 TOML 1.0의 부분집합(최상위 `키 = 값`)입니다. 각 키 바로 위 주석에 의미·타입·허용값·기본값·적용 시점이 있습니다. 첫 캡처나 `install.sh` 실행 때 주석 포함 기본 파일이 만들어지고, 그 뒤로 gipin은 이 파일을 다시 쓰지 않습니다.
+
+| 키 | 기본값 | 내용 |
+| --- | --- | --- |
+| `opacity` | `1.0` | 새 플로팅 창의 초기 투명도 (`0.15`..`1.0`) |
+| `screenshots_dir` | `""` | 자동 저장 폴더 (빈 값이면 OS 기본 폴더: Linux `~/ssh-storage/screenshots`, Windows `사진\Screenshots`, macOS는 외장 `ssh-storage` → `~/ssh-storage` → `사진/Screenshots`) |
+| `auto_copy` | `true` | 캡처 직후 클립보드 자동 복사 |
+| `auto_save` | `true` | 캡처 직후 PNG 자동 저장 |
+| `mac_hotkey` | `"Cmd+Shift+4"` | macOS 상주 리스너의 전역 단축키 |
+
+우선순위는 명령줄 인자 > 환경변수 `GIPIN_SCREENSHOTS_DIR`(자동 저장 폴더만) > `config.toml` > 기본값입니다. gipin은 캡처할 때마다 새로 실행되므로 설정은 다음 캡처부터 반영됩니다. `mac_hotkey`만 상주 리스너를 다시 시작해야 합니다.
+
+```bash
+gipin --config-path            # 활성 설정 파일 경로 (GUI·캡처 없이 바로 종료)
+gipin --init-config            # 없으면 주석 포함 기본 파일 생성 (기존 파일은 덮어쓰지 않음)
+gipin --print-default-config   # 기본 파일 내용 출력
+gipin --check-config           # 문법·타입·범위 검사 (문제 있으면 종료 코드 1)
+gipin --show-config            # 지금 적용될 값과 출처
+```
+
+키·기본값·설명의 단일 원본은 `src/gipin_config.cpp`의 스키마 표입니다. 기본 설정 파일, 검사, 테스트가 모두 이 표에서 나옵니다. 키를 추가하거나 바꾸면 `docs/readme.txt`의 항목 목록도 함께 고칩니다. macOS 리스너(`src/mac_launcher.c`)는 Qt 없이 `mac_hotkey` 한 줄만 직접 읽으므로, 단축키 문법을 바꾸면 `validateMacHotkey`와 함께 맞춥니다.
 
 ## 조작법
 

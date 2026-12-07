@@ -98,7 +98,10 @@ WheelGestureResult computeWheelGesture(
 QString formatPlacementTitle(const QRect &geom);
 std::optional<QRect> parseGeometryArg(const QString &value);
 
+// 환경변수 GIPIN_SCREENSHOTS_DIR가 있으면 그 값, 없으면 OS 기본 폴더.
 QString defaultScreenshotsDir();
+// 환경변수·설정 파일을 보지 않는 OS 기본 자동 저장 폴더.
+QString osDefaultScreenshotsDir();
 QString nextScreenshotPath(
     const QString &directory,
     const QDateTime &now = QDateTime::currentDateTime());

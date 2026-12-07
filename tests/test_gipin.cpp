@@ -1,5 +1,6 @@
 #include "crop_overlay.hpp"
 #include "floating_pin_window.hpp"
+#include "gipin_config.hpp"
 #include "gipin_core.hpp"
 
 #include <QColor>
@@ -259,6 +260,140 @@ private slots:
         QTest::keyClick(&win, Qt::Key_W, Qt::ControlModifier);
         QCoreApplication::processEvents();
         QVERIFY(!win.isVisible());
+    }
+
+    void defaultConfigTextParsesToDefaults() {
+        const gipin::ConfigLoadResult r = gipin::parseConfigText(gipin::defaultConfigText());
+        QVERIFY2(r.issues.isEmpty(), qPrintable(r.issues.isEmpty() ? QString() : gipin::formatConfigIssue(r.issues.first())));
+        const gipin::Config d;
+        QCOMPARE(r.config.opacity, d.opacity);
+        QCOMPARE(r.config.opacity, gipin::kDefaultOpacity);
+        QCOMPARE(r.config.screenshotsDir, d.screenshotsDir);
+        QCOMPARE(r.config.autoCopy, d.autoCopy);
+        QCOMPARE(r.config.autoSave, d.autoSave);
+        QCOMPARE(r.config.macHotkey, d.macHotkey);
+        QCOMPARE(r.setKeys.size(), 5);
+        // 모든 키 위에 설명 주석이 있어야 한다
+        const QStringList lines = gipin::defaultConfigText().split(QLatin1Char('\n'));
+        for (int i = 0; i < lines.size(); ++i) {
+            if (!lines[i].isEmpty() && !lines[i].startsWith(QLatin1Char('#'))) {
+                QVERIFY(i > 0 && lines[i - 1].startsWith(QLatin1Char('#')));
+            }
+        }
+    }
+
+    void parseConfigValuesAndIssues() {
+        const QByteArray utf8 = QByteArray("\xEF\xBB\xBF") +  // UTF-8 BOM
+                                "# comment\n"
+                                "opacity = 0.7   # semi\n"
+                                "screenshots_dir = 'C:\\Users\\me\\Pictures'\n"
+                                "auto_copy = false\n"
+                                "auto_save=true\r\n"  // CRLF (Windows 메모장)
+                                "mac_hotkey = \"cmd + option + F5\"\n";
+        gipin::ConfigLoadResult r = gipin::parseConfigText(QString::fromUtf8(utf8));
+        QVERIFY2(r.issues.isEmpty(), qPrintable(r.issues.isEmpty() ? QString() : gipin::formatConfigIssue(r.issues.first())));
+        QCOMPARE(r.config.opacity, 0.7);
+        QCOMPARE(r.config.screenshotsDir, QStringLiteral("C:\\Users\\me\\Pictures"));
+        QCOMPARE(r.config.autoCopy, false);
+        QCOMPARE(r.config.autoSave, true);
+        QCOMPARE(r.config.macHotkey, QStringLiteral("cmd + option + F5"));
+
+        r = gipin::parseConfigText(QStringLiteral("screenshots_dir = \"~/a\\\\b \\\"q\\\" \\u00e9\"\n"));
+        QVERIFY(r.issues.isEmpty());
+        QCOMPARE(r.config.screenshotsDir, QStringLiteral("~/a\\b \"q\" \u00e9"));
+
+        r = gipin::parseConfigText(QStringLiteral(
+            "opacity = 2\n"
+            "auto_copy = \"no\"\n"
+            "auto_save = True\n"
+            "mac_hotkey = \"Shift\"\n"
+            "unknown_key = 1\n"
+            "[section]\n"
+            "opacity = 0.5\n"
+            "screenshots_dir = \"C:\\Users\"\n"
+            "no equals sign\n"));
+        QCOMPARE(r.issues.size(), 9);
+        QCOMPARE(r.issues[0].line, 1);
+        QCOMPARE(r.issues[0].key, QStringLiteral("opacity"));
+        QCOMPARE(r.issues[6].key, QStringLiteral("opacity"));  // 같은 키 두 번
+        // 문제가 있는 키는 기본값 유지
+        const gipin::Config d;
+        QCOMPARE(r.config.opacity, d.opacity);
+        QCOMPARE(r.config.autoCopy, d.autoCopy);
+        QCOMPARE(r.config.macHotkey, d.macHotkey);
+        QVERIFY(r.setKeys.isEmpty());
+    }
+
+    void validateMacHotkeyGrammar() {
+        QVERIFY(!gipin::validateMacHotkey(QStringLiteral("Cmd+Shift+4")).has_value());
+        QVERIFY(!gipin::validateMacHotkey(QStringLiteral("ctrl+alt+z")).has_value());
+        QVERIFY(!gipin::validateMacHotkey(QStringLiteral("Command+F12")).has_value());
+        QVERIFY(gipin::validateMacHotkey(QStringLiteral("4")).has_value());
+        QVERIFY(gipin::validateMacHotkey(QStringLiteral("Cmd+Shift")).has_value());
+        QVERIFY(gipin::validateMacHotkey(QStringLiteral("Cmd+4+5")).has_value());
+        QVERIFY(gipin::validateMacHotkey(QStringLiteral("Cmd+F13")).has_value());
+        QVERIFY(gipin::validateMacHotkey(QStringLiteral("Super+4")).has_value());
+    }
+
+    void writeDefaultConfigDoesNotOverwrite() {
+        QTemporaryDir tmp;
+        QVERIFY(tmp.isValid());
+        const QString path = tmp.filePath(QStringLiteral("nested/gipin/config.toml"));
+        bool created = false;
+        QVERIFY(gipin::writeDefaultConfigIfMissing(path, &created));
+        QVERIFY(created);
+        QCOMPARE(gipin::loadConfigFile(path).issues.size(), 0);
+
+        QFile f(path);
+        QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        f.write("opacity = 0.4\n");
+        f.close();
+        QVERIFY(gipin::writeDefaultConfigIfMissing(path, &created));
+        QVERIFY(!created);
+        const gipin::ConfigLoadResult r = gipin::loadConfigFile(path);
+        QVERIFY(r.fileExists);
+        QCOMPARE(r.config.opacity, 0.4);
+
+        const gipin::ConfigLoadResult missing = gipin::loadConfigFile(tmp.filePath(QStringLiteral("none.toml")));
+        QVERIFY(!missing.fileExists);
+        QVERIFY(missing.issues.isEmpty());
+    }
+
+    void resolveScreenshotsDirPriority() {
+        const QByteArray savedEnv = qgetenv("GIPIN_SCREENSHOTS_DIR");
+        qunsetenv("GIPIN_SCREENSHOTS_DIR");
+        gipin::Config c;
+        QCOMPARE(gipin::resolveScreenshotsDir(std::nullopt, c).source, gipin::ValueSource::Default);
+        QCOMPARE(gipin::resolveScreenshotsDir(std::nullopt, c).value, gipin::osDefaultScreenshotsDir());
+        c.screenshotsDir = QStringLiteral("~/from-config");
+        auto r = gipin::resolveScreenshotsDir(std::nullopt, c);
+        QCOMPARE(r.source, gipin::ValueSource::ConfigFile);
+        QCOMPARE(r.value, QDir::homePath() + QStringLiteral("/from-config"));
+        qputenv("GIPIN_SCREENSHOTS_DIR", "/from-env");
+        QCOMPARE(gipin::resolveScreenshotsDir(std::nullopt, c).source, gipin::ValueSource::Environment);
+        r = gipin::resolveScreenshotsDir(QStringLiteral("/from-cli"), c);
+        QCOMPARE(r.source, gipin::ValueSource::CommandLine);
+        QCOMPARE(r.value, QStringLiteral("/from-cli"));
+        if (savedEnv.isNull()) {
+            qunsetenv("GIPIN_SCREENSHOTS_DIR");
+        } else {
+            qputenv("GIPIN_SCREENSHOTS_DIR", savedEnv);
+        }
+    }
+
+    void configFilePathFollowsPlatformConvention() {
+        const QString path = QDir::fromNativeSeparators(gipin::configFilePath());
+        QVERIFY(path.endsWith(QStringLiteral("/gipin/config.toml")));
+#if defined(Q_OS_LINUX)
+        const QByteArray saved = qgetenv("XDG_CONFIG_HOME");
+        qputenv("XDG_CONFIG_HOME", "/tmp/xdg-test");
+        QCOMPARE(gipin::configFilePath(), QStringLiteral("/tmp/xdg-test/gipin/config.toml"));
+        if (saved.isNull()) {
+            qunsetenv("XDG_CONFIG_HOME");
+        } else {
+            qputenv("XDG_CONFIG_HOME", saved);
+        }
+#endif
     }
 };
 
