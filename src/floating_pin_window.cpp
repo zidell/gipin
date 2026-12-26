@@ -11,6 +11,7 @@
 #include <QEnterEvent>
 #include <QEvent>
 #include <QFileDialog>
+#include <QGraphicsOpacityEffect>
 #include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QKeySequence>
@@ -45,6 +46,26 @@ FloatingPinWindow::FloatingPinWindow(
 
     snapTimer_.setSingleShot(true);
     connect(&snapTimer_, &QTimer::timeout, this, &FloatingPinWindow::snapWindowToImageAspect);
+
+    holdTimer_.setSingleShot(true);
+    holdTimer_.setTimerType(Qt::PreciseTimer);
+    fade_.setDuration(1000);
+    fade_.setStartValue(1.0);
+    fade_.setEndValue(0.0);
+    connect(&holdTimer_, &QTimer::timeout, this, [this]() {
+        // Wayland does not support setting opacity on the native window.
+        if (QGuiApplication::platformName().startsWith(QStringLiteral("wayland"))) {
+            auto *effect = new QGraphicsOpacityEffect(this);
+            setGraphicsEffect(effect);
+            fade_.setTargetObject(effect);
+            fade_.setPropertyName("opacity");
+        } else {
+            fade_.setTargetObject(this);
+            fade_.setPropertyName("windowOpacity");
+        }
+        fade_.start();
+    });
+    connect(&fade_, &QVariantAnimation::finished, this, &QWidget::close);
 
     setObjectName(QStringLiteral("GipinFloatingWindow"));
     setWindowFlags(Qt::Window | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint);
@@ -320,7 +341,11 @@ void FloatingPinWindow::resetOriginalSize() {
     QScreen *scr = screen() ? screen() : QGuiApplication::primaryScreen();
     const QSize avail = scr ? scr->availableGeometry().size() : QSize(1920, 1080);
     snapping_ = true;
-    resize(computeInitialWindowSize(logicalImageSize_, avail));
+    const QSize original = computeInitialWindowSize(logicalImageSize_, avail);
+    if (original != size()) {
+        keepPin();
+    }
+    resize(original);
     syncZoomScaleFromSize();
     snapping_ = false;
 }
@@ -353,6 +378,7 @@ void FloatingPinWindow::scaleBy(double factor) {
         return;
     }
     snapping_ = true;
+    keepPin();
     resize(targetW, targetH);
     snapping_ = false;
 }
@@ -398,6 +424,10 @@ bool FloatingPinWindow::eventFilter(QObject *watched, QEvent *event) {
         const QEvent::Type etype = event->type();
         if (etype == QEvent::MouseMove) {
             auto *me = static_cast<QMouseEvent *>(event);
+            if (waylandPressPos_) {
+                mouseMoveEvent(me);
+                return true;
+            }
             updateHoverCursor(mapFromGlobal(me->globalPosition().toPoint()));
         } else if (etype == QEvent::MouseButtonPress) {
             auto *me = static_cast<QMouseEvent *>(event);
@@ -421,12 +451,36 @@ void FloatingPinWindow::showEvent(QShowEvent *event) {
 #if defined(Q_OS_MACOS)
     configureMacFloatingWindow(this);
 #endif
+    if (!kept_ && !holdTimer_.isActive() && fade_.state() == QAbstractAnimation::Stopped) {
+        holdTimer_.start(2000);
+    }
+}
+
+void FloatingPinWindow::keepPin() {
+    if (kept_) {
+        return;
+    }
+    kept_ = true;
+    holdTimer_.stop();
+    fade_.stop();
+    setGraphicsEffect(nullptr);
+    setWindowOpacity(1.0);
+}
+
+void FloatingPinWindow::moveEvent(QMoveEvent *event) {
+    QWidget::moveEvent(event);
+    if (dragStarted_ && event->pos() != event->oldPos()) {
+        keepPin();
+    }
 }
 
 void FloatingPinWindow::resizeEvent(QResizeEvent *event) {
     QWidget::resizeEvent(event);
     layoutOverlays();
     if (!snapping_) {
+        if (dragStarted_ && event->size() != event->oldSize()) {
+            keepPin();
+        }
         snapTimer_.start(kSnapDelayMs);
     }
 }
@@ -498,6 +552,7 @@ bool FloatingPinWindow::beginMoveOrResize(const QPoint &pos, const QPointF &glob
 
     const Qt::Edges edges = detectResizeEdges(pos, rect());
     QWindow *handle = windowHandle();
+    dragStarted_ = true;
     if (edges) {
         if (handle && handle->startSystemResize(edges)) {
             return true;
@@ -508,6 +563,12 @@ bool FloatingPinWindow::beginMoveOrResize(const QPoint &pos, const QPointF &glob
         return true;
     }
 
+    // Wayland hides top-level coordinates. Wait for motion before handing
+    // the drag to the compositor so a plain click doesn't keep the pin.
+    if (handle && QGuiApplication::platformName().startsWith(QStringLiteral("wayland"))) {
+        waylandPressPos_ = globalPos;
+        return true;
+    }
     if (handle && handle->startSystemMove()) {
         return true;
     }
@@ -517,6 +578,17 @@ bool FloatingPinWindow::beginMoveOrResize(const QPoint &pos, const QPointF &glob
 }
 
 void FloatingPinWindow::mouseMoveEvent(QMouseEvent *event) {
+    if (waylandPressPos_) {
+        if (!(event->buttons() & Qt::LeftButton)) {
+            waylandPressPos_.reset();
+        } else if (event->globalPosition() != *waylandPressPos_) {
+            waylandPressPos_.reset();
+            if (windowHandle()->startSystemMove()) {
+                keepPin();
+            }
+        }
+        return;
+    }
     if (manualDragOffset_.has_value()) {
         move((event->globalPosition() - *manualDragOffset_).toPoint());
         return;
@@ -554,6 +626,8 @@ void FloatingPinWindow::mousePressEvent(QMouseEvent *event) {
 }
 
 void FloatingPinWindow::mouseReleaseEvent(QMouseEvent *event) {
+    dragStarted_ = false;
+    waylandPressPos_.reset();
     manualDragOffset_.reset();
     manualResizeEdges_ = Qt::Edges();
     manualResizeOriginPos_.reset();

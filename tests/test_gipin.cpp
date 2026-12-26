@@ -247,6 +247,39 @@ private slots:
         QVERIFY(!gotImgRect.has_value());
     }
 
+    void onlyMovedOrResizedPinsSurviveFade() {
+        QPixmap pm(300, 200);
+        pm.fill(Qt::blue);
+        gipin::FloatingPinWindow idle(pm, 0.6, QRect(10, 10, 320, 200)), moved(pm), scaled(pm, 0.7);
+        gipin::FloatingPinWindow resized(pm);
+        for (auto *pin : {&idle, &moved, &scaled, &resized}) {
+            pin->setAttribute(Qt::WA_DeleteOnClose, false);
+            pin->show();
+        }
+        idle.setHoveredForTest(true);
+        QTest::mouseClick(&idle, Qt::LeftButton, {}, idle.rect().center());
+        QTest::mousePress(&moved, Qt::LeftButton, {}, moved.rect().center());
+        moved.move(moved.pos() + QPoint(20, 20));
+        QTest::mouseRelease(&moved, Qt::LeftButton);
+        QTest::mousePress(&resized, Qt::LeftButton, {}, resized.rect().bottomRight());
+        resized.resize(resized.size() + QSize(30, 20));
+        QTest::mouseRelease(&resized, Qt::LeftButton);
+        QTest::qWait(1850);
+        QCOMPARE(idle.windowOpacity(), 1.0);
+        QTest::qWait(650);
+        QVERIFY(idle.isVisible());
+        QVERIFY(idle.windowOpacity() > 0.25 && idle.windowOpacity() < 0.75);
+        QCOMPARE(moved.windowOpacity(), 1.0);
+        QVERIFY(scaled.windowOpacity() < 1.0);
+        scaled.scaleBy(1.2);
+        QCOMPARE(scaled.windowOpacity(), 1.0);
+        QCOMPARE(scaled.opacityValue(), 0.7);
+        QTRY_VERIFY_WITH_TIMEOUT(!idle.isVisible(), 850);
+        QVERIFY(moved.isVisible());
+        QVERIFY(resized.isVisible());
+        QVERIFY(scaled.isVisible());
+    }
+
     void ctrlWClosesFloatingWindow() {
         QPixmap pm(300, 200);
         pm.fill(QColor(50, 90, 150));

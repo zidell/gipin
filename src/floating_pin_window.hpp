@@ -11,6 +11,7 @@
 #include <QSlider>
 #include <QString>
 #include <QTimer>
+#include <QPropertyAnimation>
 #include <QWidget>
 
 #include <optional>
@@ -47,6 +48,7 @@ public:
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
     void showEvent(QShowEvent *event) override;
+    void moveEvent(QMoveEvent *event) override;
     void resizeEvent(QResizeEvent *event) override;
     void enterEvent(QEnterEvent *event) override;
     void leaveEvent(QEvent *event) override;
@@ -71,6 +73,7 @@ private:
     bool isInteractiveChildAt(const QPoint &pos) const;
     void updateHoverCursor(const QPoint &pos);
     bool beginMoveOrResize(const QPoint &pos, const QPointF &globalPos);
+    void keepPin();
 
     QPixmap pixmap_;
     QSize logicalImageSize_;
@@ -81,6 +84,7 @@ private:
     double zoomScale_ = 1.0;
 
     std::optional<QPointF> manualDragOffset_;
+    std::optional<QPointF> waylandPressPos_;
     Qt::Edges manualResizeEdges_;
     std::optional<QPointF> manualResizeOriginPos_;
     std::optional<QRect> manualResizeOriginGeom_;
@@ -94,6 +98,10 @@ private:
 
     QTimer statusFlashTimer_;
     QTimer snapTimer_;
+    QTimer holdTimer_;
+    QPropertyAnimation fade_;
+    bool dragStarted_ = false;
+    bool kept_ = false;
 };
 
 }  // namespace gipin
