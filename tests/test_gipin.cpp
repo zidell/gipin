@@ -190,9 +190,11 @@ private slots:
         const auto alphaAt = [&](int y) { return colorAt(y).alpha(); };
         QCOMPARE(colorAt(pin.bottom() + 1), QColor(Qt::white));
         QCOMPARE(colorAt(pin.top() - 1), QColor(Qt::white));
-        QCOMPARE(colorAt(pin.bottom() + 5).red(), 0);
+        QCOMPARE(colorAt(pin.bottom() + 2).red(), 0);
         QVERIFY(alphaAt(pin.bottom() + 5) > 200);
         QVERIFY(alphaAt(pin.bottom() + 20) > 40);
+        QVERIFY(alphaAt(pin.bottom() + 36) > 20);
+        QVERIFY(alphaAt(pin.bottom() + 36) < alphaAt(pin.bottom() + 20));
         QVERIFY(alphaAt(pin.bottom() + 5) > alphaAt(pin.top() - 5));
         QVERIFY(alphaAt(pin.bottom() + 5) > alphaAt(pin.bottom() + 12));
         QCOMPARE(alphaAt(0), 0);
