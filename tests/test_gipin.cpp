@@ -11,6 +11,7 @@
 #include <QImage>
 #include <QPixmap>
 #include <QTemporaryDir>
+#include <QWindow>
 #include <QtTest>
 
 #include <cmath>
@@ -247,22 +248,58 @@ private slots:
         QVERIFY(!gotImgRect.has_value());
     }
 
+    void cropByClickOrDrag() {
+        QImage image(400, 300, QImage::Format_RGB32);
+        image.fill(Qt::blue);
+        const QRect screen(500, 100, 400, 300);
+        const QPoint start(40, 50), end(240, 180);
+        for (QPoint delta : {QPoint(), QPoint(3, 4), QPoint(5, 0), QPoint(6, 6), end - start}) {
+            gipin::CropOverlayWindow overlay(image, screen);
+            QSignalSpy selected(&overlay, &gipin::CropOverlayWindow::regionSelected);
+            overlay.show();
+            QTest::mousePress(&overlay, Qt::LeftButton, {}, start);
+            const auto markerColor = [&]() {
+                const QPixmap frame = overlay.grab();
+                return frame.toImage().pixelColor((start + QPoint(7, 0)) * frame.devicePixelRatio());
+            };
+            QCOMPARE(markerColor(), QColor(96, 200, 255));
+            QTest::mouseMove(&overlay, end);
+            QTest::mouseRelease(&overlay, Qt::LeftButton, {}, start + delta);
+            const bool click = delta.x() <= 5;
+            if (click) {
+                QCOMPARE(selected.size(), 0);
+                QCOMPARE(markerColor(), QColor(96, 200, 255));
+                QTest::mouseMove(&overlay, end);
+                QTest::mouseClick(&overlay, Qt::LeftButton, {}, end);
+            }
+            QCOMPARE(selected.size(), 1);
+            const QRect area(start, click ? end : start + delta);
+            QCOMPARE(selected.first()[1].toRect(), area.translated(screen.topLeft()));
+            QCOMPARE(selected.first()[0].value<QPixmap>().size(), area.size());
+        }
+    }
+
     void onlyMovedOrResizedPinsSurviveFade() {
         QPixmap pm(300, 200);
         pm.fill(Qt::blue);
         gipin::FloatingPinWindow idle(pm, 0.6, QRect(10, 10, 320, 200)), moved(pm), scaled(pm, 0.7);
-        gipin::FloatingPinWindow resized(pm);
-        for (auto *pin : {&idle, &moved, &scaled, &resized}) {
+        gipin::FloatingPinWindow resized(pm), externalMove(pm), externalResize(pm);
+        for (auto *pin : {&idle, &moved, &scaled, &resized, &externalMove, &externalResize}) {
             pin->setAttribute(Qt::WA_DeleteOnClose, false);
             pin->show();
         }
         idle.setHoveredForTest(true);
+        externalMove.windowHandle()->setPosition(externalMove.pos() + QPoint(32, 14));
         QTest::mouseClick(&idle, Qt::LeftButton, {}, idle.rect().center());
         QTest::mousePress(&moved, Qt::LeftButton, {}, moved.rect().center());
-        moved.move(moved.pos() + QPoint(20, 20));
+        const QPoint oldPos = moved.pos();
+        QTest::mouseMove(&moved, moved.rect().center() + QPoint(20, 20));
+        QCOMPARE(moved.pos(), oldPos + QPoint(20, 20));
         QTest::mouseRelease(&moved, Qt::LeftButton);
         QTest::mousePress(&resized, Qt::LeftButton, {}, resized.rect().bottomRight());
-        resized.resize(resized.size() + QSize(30, 20));
+        const QSize oldSize = resized.size();
+        QTest::mouseMove(&resized, resized.rect().bottomRight() + QPoint(30, 20));
+        QCOMPARE(resized.size(), oldSize + QSize(30, 20));
         QTest::mouseRelease(&resized, Qt::LeftButton);
         QTest::qWait(1850);
         QCOMPARE(idle.windowOpacity(), 1.0);
@@ -270,6 +307,10 @@ private slots:
         QVERIFY(idle.isVisible());
         QVERIFY(idle.windowOpacity() > 0.25 && idle.windowOpacity() < 0.75);
         QCOMPARE(moved.windowOpacity(), 1.0);
+        QCOMPARE(externalMove.windowOpacity(), 1.0);
+        QVERIFY(externalResize.windowOpacity() < 1.0);
+        externalResize.windowHandle()->resize(externalResize.size() + QSize(40, 30));
+        QTRY_COMPARE(externalResize.windowOpacity(), 1.0);
         QVERIFY(scaled.windowOpacity() < 1.0);
         scaled.scaleBy(1.2);
         QCOMPARE(scaled.windowOpacity(), 1.0);
@@ -277,6 +318,8 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(!idle.isVisible(), 850);
         QVERIFY(moved.isVisible());
         QVERIFY(resized.isVisible());
+        QVERIFY(externalMove.isVisible());
+        QVERIFY(externalResize.isVisible());
         QVERIFY(scaled.isVisible());
     }
 

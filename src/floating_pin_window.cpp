@@ -333,6 +333,9 @@ void FloatingPinWindow::snapWindowToImageAspect() {
     }
     snapping_ = true;
     resize(snapped);
+    if (initialGeometry_) {
+        initialGeometry_->setSize(size());
+    }
     syncZoomScaleFromSize();
     snapping_ = false;
 }
@@ -424,7 +427,7 @@ bool FloatingPinWindow::eventFilter(QObject *watched, QEvent *event) {
         const QEvent::Type etype = event->type();
         if (etype == QEvent::MouseMove) {
             auto *me = static_cast<QMouseEvent *>(event);
-            if (waylandPressPos_) {
+            if (drag_) {
                 mouseMoveEvent(me);
                 return true;
             }
@@ -435,6 +438,9 @@ bool FloatingPinWindow::eventFilter(QObject *watched, QEvent *event) {
                 beginMoveOrResize(mapFromGlobal(me->globalPosition().toPoint()), me->globalPosition())) {
                 return true;
             }
+        } else if (etype == QEvent::MouseButtonRelease && drag_) {
+            drag_.reset();
+            return true;
         } else if (etype == QEvent::MouseButtonDblClick) {
             auto *me = static_cast<QMouseEvent *>(event);
             if (me->button() == Qt::LeftButton) {
@@ -452,6 +458,7 @@ void FloatingPinWindow::showEvent(QShowEvent *event) {
     configureMacFloatingWindow(this);
 #endif
     if (!kept_ && !holdTimer_.isActive() && fade_.state() == QAbstractAnimation::Stopped) {
+        initialGeometry_ = geometry();
         holdTimer_.start(2000);
     }
 }
@@ -461,6 +468,7 @@ void FloatingPinWindow::keepPin() {
         return;
     }
     kept_ = true;
+    initialGeometry_.reset();
     holdTimer_.stop();
     fade_.stop();
     setGraphicsEffect(nullptr);
@@ -469,7 +477,7 @@ void FloatingPinWindow::keepPin() {
 
 void FloatingPinWindow::moveEvent(QMoveEvent *event) {
     QWidget::moveEvent(event);
-    if (dragStarted_ && event->pos() != event->oldPos()) {
+    if (initialGeometry_ && geometry().topLeft() != initialGeometry_->topLeft()) {
         keepPin();
     }
 }
@@ -478,7 +486,7 @@ void FloatingPinWindow::resizeEvent(QResizeEvent *event) {
     QWidget::resizeEvent(event);
     layoutOverlays();
     if (!snapping_) {
-        if (dragStarted_ && event->size() != event->oldSize()) {
+        if (initialGeometry_ && size() != initialGeometry_->size()) {
             keepPin();
         }
         snapTimer_.start(kSnapDelayMs);
@@ -550,62 +558,51 @@ bool FloatingPinWindow::beginMoveOrResize(const QPoint &pos, const QPointF &glob
         return false;
     }
 
-    const Qt::Edges edges = detectResizeEdges(pos, rect());
-    QWindow *handle = windowHandle();
-    dragStarted_ = true;
-    if (edges) {
-        if (handle && handle->startSystemResize(edges)) {
-            return true;
-        }
-        manualResizeEdges_ = edges;
-        manualResizeOriginPos_ = globalPos;
-        manualResizeOriginGeom_ = geometry();
-        return true;
-    }
-
-    // Wayland hides top-level coordinates. Wait for motion before handing
-    // the drag to the compositor so a plain click doesn't keep the pin.
-    if (handle && QGuiApplication::platformName().startsWith(QStringLiteral("wayland"))) {
-        waylandPressPos_ = globalPos;
-        return true;
-    }
-    if (handle && handle->startSystemMove()) {
-        return true;
-    }
-    manualDragOffset_ = globalPos - QPointF(frameGeometry().topLeft());
-    setCursor(Qt::ClosedHandCursor);
+    drag_ = Drag{globalPos, geometry(), detectResizeEdges(pos, rect())};
     return true;
 }
 
 void FloatingPinWindow::mouseMoveEvent(QMouseEvent *event) {
-    if (waylandPressPos_) {
-        if (!(event->buttons() & Qt::LeftButton)) {
-            waylandPressPos_.reset();
-        } else if (event->globalPosition() != *waylandPressPos_) {
-            waylandPressPos_.reset();
-            if (windowHandle()->startSystemMove()) {
-                keepPin();
+    if (!(event->buttons() & Qt::LeftButton)) {
+        drag_.reset();
+    }
+    if (drag_) {
+        const QPoint delta = (event->globalPosition() - drag_->press).toPoint();
+        const auto edges = drag_->edges;
+        if (!drag_->manual) {
+            if (delta.isNull()) {
+                return;
+            }
+            drag_->manual = true;
+            QWindow *handle = windowHandle();
+            if (handle && (edges ? handle->startSystemResize(edges) : handle->startSystemMove())) {
+                // Wayland does not expose global positions for top-level windows.
+                if (!edges && QGuiApplication::platformName().startsWith(QStringLiteral("wayland"))) {
+                    keepPin();
+                }
+                drag_.reset();
+                return;
+            }
+            if (!drag_) {
+                return;
             }
         }
-        return;
-    }
-    if (manualDragOffset_.has_value()) {
-        move((event->globalPosition() - *manualDragOffset_).toPoint());
-        return;
-    }
-    if (manualResizeEdges_ && manualResizeOriginPos_.has_value() && manualResizeOriginGeom_.has_value()) {
-        const QPoint delta = (event->globalPosition() - *manualResizeOriginPos_).toPoint();
-        QRect geom = *manualResizeOriginGeom_;
-        if (manualResizeEdges_.testFlag(Qt::LeftEdge)) {
+        QRect geom = drag_->geometry;
+        if (!edges) {
+            setCursor(Qt::ClosedHandCursor);
+            move(geom.topLeft() + delta);
+            return;
+        }
+        if (edges.testFlag(Qt::LeftEdge)) {
             geom.setLeft(std::min(geom.right() - minimumWidth() + 1, geom.left() + delta.x()));
         }
-        if (manualResizeEdges_.testFlag(Qt::RightEdge)) {
+        if (edges.testFlag(Qt::RightEdge)) {
             geom.setRight(std::max(geom.left() + minimumWidth() - 1, geom.right() + delta.x()));
         }
-        if (manualResizeEdges_.testFlag(Qt::TopEdge)) {
+        if (edges.testFlag(Qt::TopEdge)) {
             geom.setTop(std::min(geom.bottom() - minimumHeight() + 1, geom.top() + delta.y()));
         }
-        if (manualResizeEdges_.testFlag(Qt::BottomEdge)) {
+        if (edges.testFlag(Qt::BottomEdge)) {
             geom.setBottom(std::max(geom.top() + minimumHeight() - 1, geom.bottom() + delta.y()));
         }
         setGeometry(geom);
@@ -626,12 +623,7 @@ void FloatingPinWindow::mousePressEvent(QMouseEvent *event) {
 }
 
 void FloatingPinWindow::mouseReleaseEvent(QMouseEvent *event) {
-    dragStarted_ = false;
-    waylandPressPos_.reset();
-    manualDragOffset_.reset();
-    manualResizeEdges_ = Qt::Edges();
-    manualResizeOriginPos_.reset();
-    manualResizeOriginGeom_.reset();
+    drag_.reset();
     QWidget::mouseReleaseEvent(event);
 }
 

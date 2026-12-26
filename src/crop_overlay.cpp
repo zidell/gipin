@@ -6,6 +6,7 @@
 #include <QFontMetrics>
 #include <QKeyEvent>
 #include <QKeySequence>
+#include <QLineF>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPen>
@@ -57,7 +58,7 @@ void CropOverlayWindow::keyPressEvent(QKeyEvent *event) {
 }
 
 void CropOverlayWindow::captureActiveWindow() {
-    if (finished_ || dragging_ || !activeWindow_.isValid()) {
+    if (finished_ || selection_ != Selection::Idle || !activeWindow_.isValid()) {
         return;
     }
 
@@ -98,6 +99,7 @@ QRect CropOverlayWindow::selectionRect() const {
 }
 
 void CropOverlayWindow::cancel() {
+    finished_ = true;
     hide();
     emit cancelled();
     close();
@@ -113,30 +115,45 @@ void CropOverlayWindow::paintEvent(QPaintEvent *) {
     const QRect sel = selectionRect();
     const QColor dimColor(0, 0, 0, 105);
 
-    if (sel.isNull() || sel.width() < 2 || sel.height() < 2) {
+    if (!origin_) {
         painter.fillRect(rect(), dimColor);
         return;
     }
 
     const QRect full = rect();
-    painter.fillRect(QRect(0, 0, full.width(), sel.top()), dimColor);
-    painter.fillRect(QRect(0, sel.bottom() + 1, full.width(), full.height() - sel.bottom() - 1), dimColor);
-    painter.fillRect(QRect(0, sel.top(), sel.left(), sel.height()), dimColor);
-    painter.fillRect(QRect(sel.right() + 1, sel.top(), full.width() - sel.right() - 1, sel.height()), dimColor);
+    const bool point = sel.width() < 2 || sel.height() < 2;
+    QString badgeText;
+    if (point) {
+        painter.fillRect(rect(), dimColor);
+        const QPoint p = *origin_;
+        for (const int width : {4, 2}) {
+            painter.setPen(QPen(width == 4 ? QColor(20, 24, 31) : QColor(96, 200, 255), width));
+            painter.drawLine(p - QPoint(10, 0), p + QPoint(10, 0));
+            painter.drawLine(p - QPoint(0, 10), p + QPoint(0, 10));
+        }
+        const QPoint global = screenGeometry_.topLeft() + p;
+        badgeText = QStringLiteral("(%1, %2)").arg(global.x()).arg(global.y());
+    } else {
+        painter.fillRect(QRect(0, 0, full.width(), sel.top()), dimColor);
+        painter.fillRect(QRect(0, sel.bottom() + 1, full.width(), full.height() - sel.bottom() - 1), dimColor);
+        painter.fillRect(QRect(0, sel.top(), sel.left(), sel.height()), dimColor);
+        painter.fillRect(QRect(sel.right() + 1, sel.top(), full.width() - sel.right() - 1, sel.height()), dimColor);
 
-    painter.setPen(QPen(QColor(96, 165, 250, 240), 1.5));
-    painter.drawRect(QRectF(sel).adjusted(0.5, 0.5, -0.5, -0.5));
+        painter.setPen(QPen(QColor(96, 165, 250, 240), 1.5));
+        painter.drawRect(QRectF(sel).adjusted(0.5, 0.5, -0.5, -0.5));
 
-    const QString badgeText = QStringLiteral("%1 × %2").arg(sel.width()).arg(sel.height());
+        badgeText = QStringLiteral("%1 × %2").arg(sel.width()).arg(sel.height());
+    }
     const QFont font(QStringLiteral("monospace"), 9);
     painter.setFont(font);
     const QFontMetrics fm = painter.fontMetrics();
     const int tw = fm.horizontalAdvance(badgeText) + 12;
     const int th = fm.height() + 6;
+    const int gap = point ? 14 : 6;
     const int bx = std::min(sel.left(), full.width() - tw - 4);
-    int by = sel.top() - th - 6;
+    int by = sel.top() - th - gap;
     if (by < 4) {
-        by = std::min(sel.bottom() + 6, full.height() - th - 4);
+        by = std::min(sel.bottom() + gap, full.height() - th - 4);
     }
     const QRect badgeRect(std::max(4, bx), std::max(4, by), tw, th);
     painter.fillRect(badgeRect, QColor(20, 24, 31, 215));
@@ -145,38 +162,52 @@ void CropOverlayWindow::paintEvent(QPaintEvent *) {
 }
 
 void CropOverlayWindow::mousePressEvent(QMouseEvent *event) {
+    if (finished_) {
+        return;
+    }
     if (event->button() == Qt::RightButton) {
         cancel();
         return;
     }
     if (event->button() == Qt::LeftButton) {
-        dragging_ = true;
-        origin_ = event->position().toPoint();
-        current_ = origin_;
+        current_ = event->position().toPoint();
+        if (selection_ == Selection::AwaitingEnd) {
+            selection_ = Selection::Ending;
+        } else {
+            selection_ = Selection::Pressed;
+            origin_ = current_;
+            repaint();
+            return;
+        }
         update();
     }
 }
 
 void CropOverlayWindow::mouseMoveEvent(QMouseEvent *event) {
-    if (!dragging_ && (event->buttons() & Qt::LeftButton)) {
-        dragging_ = true;
+    if (selection_ == Selection::Idle && (event->buttons() & Qt::LeftButton)) {
+        selection_ = Selection::Pressed;
         origin_ = event->position().toPoint();
-        current_ = origin_;
-        update();
-        return;
     }
-    if (dragging_) {
+    if (selection_ != Selection::Idle) {
         current_ = event->position().toPoint();
         update();
     }
 }
 
 void CropOverlayWindow::mouseReleaseEvent(QMouseEvent *event) {
-    if (event->button() != Qt::LeftButton || !dragging_) {
+    if (finished_ || event->button() != Qt::LeftButton ||
+        (selection_ != Selection::Pressed && selection_ != Selection::Ending)) {
         return;
     }
-    dragging_ = false;
     current_ = event->position().toPoint();
+    constexpr int clickTolerance = 5;
+    if (selection_ == Selection::Pressed && QLineF(*origin_, *current_).length() <= clickTolerance) {
+        selection_ = Selection::AwaitingEnd;
+        current_ = origin_;
+        update();
+        return;
+    }
+    selection_ = Selection::Idle;
     const QRect sel = selectionRect();
     if (sel.width() < kMinCropSize || sel.height() < kMinCropSize) {
         origin_.reset();
@@ -191,6 +222,7 @@ void CropOverlayWindow::mouseReleaseEvent(QMouseEvent *event) {
         screenGeometry_.y() + sel.y(),
         sel.width(),
         sel.height());
+    finished_ = true;
     emit regionSelected(cropped, globalSel);
     hide();
     close();

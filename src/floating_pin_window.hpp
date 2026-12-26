@@ -83,11 +83,13 @@ private:
     bool snapping_ = false;
     double zoomScale_ = 1.0;
 
-    std::optional<QPointF> manualDragOffset_;
-    std::optional<QPointF> waylandPressPos_;
-    Qt::Edges manualResizeEdges_;
-    std::optional<QPointF> manualResizeOriginPos_;
-    std::optional<QRect> manualResizeOriginGeom_;
+    struct Drag {
+        QPointF press;
+        QRect geometry;
+        Qt::Edges edges;
+        bool manual = false;
+    };
+    std::optional<Drag> drag_;
 
     QWidget *toolbar_ = nullptr;
     QLabel *grip_ = nullptr;
@@ -100,8 +102,8 @@ private:
     QTimer snapTimer_;
     QTimer holdTimer_;
     QPropertyAnimation fade_;
-    bool dragStarted_ = false;
     bool kept_ = false;
+    std::optional<QRect> initialGeometry_;
 };
 
 }  // namespace gipin

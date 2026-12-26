@@ -45,7 +45,8 @@ private:
     ActiveWindowTarget activeWindow_;
     std::optional<QPoint> origin_;
     std::optional<QPoint> current_;
-    bool dragging_ = false;
+    enum class Selection { Idle, Pressed, AwaitingEnd, Ending };
+    Selection selection_ = Selection::Idle;
     bool finished_ = false;
 };
 
