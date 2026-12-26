@@ -10,6 +10,7 @@
 #include <QFileInfo>
 #include <QImage>
 #include <QPixmap>
+#include <QScreen>
 #include <QTemporaryDir>
 #include <QWindow>
 #include <QtTest>
@@ -164,9 +165,9 @@ private slots:
         auto *w1 = new gipin::FloatingPinWindow(pm1, 1.0, target, shotsDir);
         auto *w2 = new gipin::FloatingPinWindow(pm2, 0.6, std::nullopt, shotsDir);
 
-        QCOMPARE(w1->size(), QSize(640, 360 + gipin::kToolbarHeight));
-        QCOMPARE(w1->toolbarWidget()->geometry(), QRect(0, 0, 640, gipin::kToolbarHeight));
-        QCOMPARE(w2->size(), QSize(120, 100 + gipin::kToolbarHeight));
+        QCOMPARE(w1->geometry().marginsRemoved(w1->contentsMargins()), target);
+        QCOMPARE(w1->toolbarWidget()->geometry(), QRect(w1->contentsRect().topLeft(), QSize(640, gipin::kToolbarHeight)));
+        QCOMPARE(w2->contentsRect().size(), QSize(120, 100 + gipin::kToolbarHeight));
         QCOMPARE(w2->toolbarWidget()->width(), 120);
 
         w1->show();
@@ -181,13 +182,26 @@ private slots:
         QVERIFY(QFileInfo(saved).size() > 0);
         QCOMPARE(QImage(saved), pm1.toImage());
 
-        w1->resize(900, 360 + gipin::kToolbarHeight);
+        const QImage frame = w1->grab().toImage();
+        const QRect pin = w1->contentsRect();
+        const auto alphaAt = [&](int y) {
+            return frame.pixelColor(QPoint(pin.center().x(), y) * frame.devicePixelRatio()).alpha();
+        };
+        QVERIFY(alphaAt(pin.bottom() + 2) > 140);
+        QVERIFY(alphaAt(pin.bottom() + 5) > alphaAt(pin.top() - 5));
+        QVERIFY(alphaAt(pin.bottom() + 5) > alphaAt(pin.bottom() + 12));
+        QCOMPARE(alphaAt(0), 0);
+
+        w1->resize(w1->size() + QSize(260, 0));
         QCoreApplication::processEvents();
         QCOMPARE(w1->toolbarWidget()->width(), 640);
-        QCOMPARE(w1->toolbarWidget()->x(), 130);
+        QCOMPARE(w1->toolbarWidget()->x(), pin.left() + 130);
         w1->snapWindowToImageAspect();
         QCoreApplication::processEvents();
-        QCOMPARE(w1->size(), QSize(640, 360 + gipin::kToolbarHeight));
+        // The offscreen display can be narrower than the image at high DPI.
+        const int fitWidth = qMin(640, w1->screen()->availableGeometry().width());
+        QCOMPARE(w1->contentsRect(), QRect(pin.topLeft(), QSize(fitWidth,
+            qRound(fitWidth * 360.0 / 640) + gipin::kToolbarHeight)));
 
         w1->close();
         w2->close();

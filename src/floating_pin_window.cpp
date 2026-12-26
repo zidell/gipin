@@ -31,6 +31,29 @@
 
 namespace gipin {
 
+namespace {
+constexpr int shadowExtent = 16;
+constexpr QSize shadowPadding(2 * shadowExtent, 2 * shadowExtent);
+
+void drawPinShadow(QPainter &painter, const QRect &pin, double opacity) {
+    painter.save();
+    // Keep the translucent image and toolbar clear of the shadow.
+    painter.setClipRegion(QRegion(pin.adjusted(-shadowExtent, -shadowExtent, shadowExtent, shadowExtent))
+                          - QRegion(pin));
+    painter.setPen(Qt::NoPen);
+    painter.setOpacity(opacity);
+    for (int i = shadowExtent; i > 0; --i) {
+        const qreal radius = i * 0.8;
+        painter.setBrush(QColor(0, 0, 0, 3 + (shadowExtent - i) * 2));
+        painter.drawRoundedRect(QRectF(pin).adjusted(-radius, -i * 0.5, radius, i), radius, radius);
+    }
+    painter.setBrush(Qt::NoBrush);
+    painter.setPen(QPen(QColor(255, 255, 255, 110), 1));
+    painter.drawRect(QRectF(pin).adjusted(-0.5, -0.5, 0.5, 0.5));
+    painter.restore();
+}
+}  // namespace
+
 FloatingPinWindow::FloatingPinWindow(
     const QPixmap &pixmap,
     double initialOpacity,
@@ -74,7 +97,8 @@ FloatingPinWindow::FloatingPinWindow(
     setAttribute(Qt::WA_InputMethodEnabled, false);
     setFocusPolicy(Qt::StrongFocus);
     setMouseTracking(true);
-    setMinimumSize(kMinWindowWidth, kToolbarHeight + kMinImageHeight);
+    setContentsMargins(shadowExtent, shadowExtent, shadowExtent, shadowExtent);
+    setMinimumSize(QSize(kMinWindowWidth, kToolbarHeight + kMinImageHeight) + shadowPadding);
 
     logicalImageSize_ = computeLogicalImageSize();
     buildToolbar();
@@ -88,16 +112,15 @@ FloatingPinWindow::FloatingPinWindow(
 
     if (targetGeometry.has_value() && targetGeometry->isValid()) {
 #if defined(Q_OS_LINUX)
-        setWindowTitle(formatPlacementTitle(*targetGeometry));
-        setGeometry(*targetGeometry);
+        setWindowTitle(formatPlacementTitle(targetGeometry->marginsAdded(contentsMargins())));
         QTimer::singleShot(250, this, [this]() { setWindowTitle(QString::fromLatin1(kAppName)); });
 #else
         setWindowTitle(QString::fromLatin1(kAppName));
-        setGeometry(*targetGeometry);
 #endif
+        setGeometry(targetGeometry->marginsAdded(contentsMargins()));
     } else {
         setWindowTitle(QString::fromLatin1(kAppName));
-        resize(computeInitialWindowSize(logicalImageSize_, avail));
+        resize(computeInitialWindowSize(logicalImageSize_, avail) + shadowPadding);
     }
 
     syncZoomScaleFromSize();
@@ -114,8 +137,8 @@ QSize FloatingPinWindow::computeLogicalImageSize() const {
 void FloatingPinWindow::syncZoomScaleFromSize() {
     const int imgW = std::max(1, logicalImageSize_.width());
     const int imgH = std::max(1, logicalImageSize_.height());
-    const int curH = std::max(1, height() - kToolbarHeight);
-    zoomScale_ = std::min(static_cast<double>(width()) / imgW, static_cast<double>(curH) / imgH);
+    const QRect canvas = canvasRect();
+    zoomScale_ = std::min(static_cast<double>(canvas.width()) / imgW, static_cast<double>(canvas.height()) / imgH);
 }
 
 void FloatingPinWindow::buildToolbar() {
@@ -270,7 +293,7 @@ void FloatingPinWindow::setupShortcuts() {
 }
 
 QRect FloatingPinWindow::canvasRect() const {
-    return QRect(0, kToolbarHeight, width(), std::max(0, height() - kToolbarHeight));
+    return contentsRect().adjusted(0, kToolbarHeight, 0, 0);
 }
 
 void FloatingPinWindow::layoutOverlays() {
@@ -326,7 +349,7 @@ void FloatingPinWindow::snapWindowToImageAspect() {
     }
     QScreen *scr = screen() ? screen() : QGuiApplication::primaryScreen();
     const std::optional<QSize> avail = scr ? std::optional<QSize>(scr->availableGeometry().size()) : std::nullopt;
-    const QSize snapped = computeAspectSnappedSize(logicalImageSize_, size(), avail);
+    const QSize snapped = computeAspectSnappedSize(logicalImageSize_, contentsRect().size(), avail) + shadowPadding;
     if (std::abs(snapped.width() - width()) <= 1 && std::abs(snapped.height() - height()) <= 1) {
         syncZoomScaleFromSize();
         return;
@@ -344,7 +367,7 @@ void FloatingPinWindow::resetOriginalSize() {
     QScreen *scr = screen() ? screen() : QGuiApplication::primaryScreen();
     const QSize avail = scr ? scr->availableGeometry().size() : QSize(1920, 1080);
     snapping_ = true;
-    const QSize original = computeInitialWindowSize(logicalImageSize_, avail);
+    const QSize original = computeInitialWindowSize(logicalImageSize_, avail) + shadowPadding;
     if (original != size()) {
         keepPin();
     }
@@ -377,12 +400,12 @@ void FloatingPinWindow::scaleBy(double factor) {
         targetW = std::min(targetW, avail->width());
         targetH = std::min(targetH, avail->height());
     }
-    if (targetW == width() && targetH == height()) {
+    if (QSize(targetW, targetH) == contentsRect().size()) {
         return;
     }
     snapping_ = true;
     keepPin();
-    resize(targetW, targetH);
+    resize(QSize(targetW, targetH) + shadowPadding);
     snapping_ = false;
 }
 
@@ -525,6 +548,7 @@ void FloatingPinWindow::paintEvent(QPaintEvent *) {
         return;
     }
 
+    drawPinShadow(painter, toolbar_->geometry().united(targetRect.toRect()), opacity_);
     painter.save();
     painter.setOpacity(opacity_);
     painter.drawPixmap(targetRect, pixmap_, QRectF(pixmap_.rect()));
@@ -545,7 +569,7 @@ void FloatingPinWindow::updateHoverCursor(const QPoint &pos) {
         unsetCursor();
         return;
     }
-    const Qt::Edges edges = detectResizeEdges(pos, rect());
+    const Qt::Edges edges = detectResizeEdges(pos, rect(), kResizeMargin + shadowExtent);
     if (const auto shape = cursorForEdges(edges); shape.has_value()) {
         setCursor(*shape);
     } else {
@@ -558,7 +582,7 @@ bool FloatingPinWindow::beginMoveOrResize(const QPoint &pos, const QPointF &glob
         return false;
     }
 
-    drag_ = Drag{globalPos, geometry(), detectResizeEdges(pos, rect())};
+    drag_ = Drag{globalPos, geometry(), detectResizeEdges(pos, rect(), kResizeMargin + shadowExtent)};
     return true;
 }
 
