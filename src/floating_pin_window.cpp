@@ -44,15 +44,18 @@ void drawPinShadow(QPainter &painter, const QRect &pin, double opacity) {
                           - QRegion(pin));
     painter.setPen(Qt::NoPen);
     painter.setOpacity(opacity);
+    // Replace each outer layer so overlapping fills never exceed 25% opacity.
+    painter.setCompositionMode(QPainter::CompositionMode_Source);
     for (int i = shadowLayers; i > 0; --i) {
         const qreal spread = qreal(i * shadowExtent) / shadowLayers;
         const qreal radius = spread * 0.8;
-        painter.setBrush(QColor(0, 0, 0, 2 + shadowLayers - i));
+        const qreal strength = qreal(shadowLayers + 1 - i) / shadowLayers;
+        painter.setBrush(QColor(0, 0, 0, qRound(64 * strength * strength)));
         painter.drawRoundedRect(QRectF(pin).adjusted(-radius, -spread * 0.5, radius, spread), radius, radius);
     }
     painter.setBrush(Qt::NoBrush);
     // A single white outline outside the capture, following the toolbar corners.
-    painter.setPen(QPen(Qt::white, 1, Qt::SolidLine, Qt::SquareCap, Qt::MiterJoin));
+    painter.setPen(QPen(QColor(255, 255, 255, 128), 1, Qt::SolidLine, Qt::SquareCap, Qt::MiterJoin));
     const QRectF frame = QRectF(pin).adjusted(-0.5, -0.5, 0.5, 0.5);
     constexpr qreal radius = kCornerRadius + 0.5;
     QPainterPath outline(frame.bottomLeft());

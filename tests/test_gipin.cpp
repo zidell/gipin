@@ -188,12 +188,14 @@ private slots:
             return frame.pixelColor(QPoint(pin.center().x(), y) * frame.devicePixelRatio());
         };
         const auto alphaAt = [&](int y) { return colorAt(y).alpha(); };
-        QCOMPARE(colorAt(pin.bottom() + 1), QColor(Qt::white));
-        QCOMPARE(colorAt(pin.top() - 1), QColor(Qt::white));
+        QCOMPARE(colorAt(pin.bottom() + 1), QColor(255, 255, 255, 128));
+        QCOMPARE(colorAt(pin.top() - 1), QColor(255, 255, 255, 128));
         QCOMPARE(colorAt(pin.bottom() + 2).red(), 0);
-        QVERIFY(alphaAt(pin.bottom() + 5) > 200);
-        QVERIFY(alphaAt(pin.bottom() + 20) > 40);
-        QVERIFY(alphaAt(pin.bottom() + 36) > 20);
+        QVERIFY(alphaAt(pin.bottom() + 2) >= 60);
+        for (int offset = 2; offset <= pin.top(); ++offset) {
+            QVERIFY(alphaAt(pin.bottom() + offset) <= 64);
+        }
+        QVERIFY(alphaAt(pin.bottom() + 36) > 0);
         QVERIFY(alphaAt(pin.bottom() + 36) < alphaAt(pin.bottom() + 20));
         QVERIFY(alphaAt(pin.bottom() + 5) > alphaAt(pin.top() - 5));
         QVERIFY(alphaAt(pin.bottom() + 5) > alphaAt(pin.bottom() + 12));
