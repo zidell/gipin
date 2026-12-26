@@ -184,10 +184,15 @@ private slots:
 
         const QImage frame = w1->grab().toImage();
         const QRect pin = w1->contentsRect();
-        const auto alphaAt = [&](int y) {
-            return frame.pixelColor(QPoint(pin.center().x(), y) * frame.devicePixelRatio()).alpha();
+        const auto colorAt = [&](int y) {
+            return frame.pixelColor(QPoint(pin.center().x(), y) * frame.devicePixelRatio());
         };
-        QVERIFY(alphaAt(pin.bottom() + 2) > 140);
+        const auto alphaAt = [&](int y) { return colorAt(y).alpha(); };
+        QCOMPARE(colorAt(pin.bottom() + 1), QColor(Qt::white));
+        QCOMPARE(colorAt(pin.top() - 1), QColor(Qt::white));
+        QCOMPARE(colorAt(pin.bottom() + 5).red(), 0);
+        QVERIFY(alphaAt(pin.bottom() + 5) > 200);
+        QVERIFY(alphaAt(pin.bottom() + 20) > 40);
         QVERIFY(alphaAt(pin.bottom() + 5) > alphaAt(pin.top() - 5));
         QVERIFY(alphaAt(pin.bottom() + 5) > alphaAt(pin.bottom() + 12));
         QCOMPARE(alphaAt(0), 0);

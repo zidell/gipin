@@ -18,6 +18,7 @@
 #include <QMenu>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QPainterPath>
 #include <QPen>
 #include <QResizeEvent>
 #include <QScreen>
@@ -32,7 +33,7 @@
 namespace gipin {
 
 namespace {
-constexpr int shadowExtent = 16;
+constexpr int shadowExtent = 32;
 constexpr QSize shadowPadding(2 * shadowExtent, 2 * shadowExtent);
 
 void drawPinShadow(QPainter &painter, const QRect &pin, double opacity) {
@@ -44,12 +45,22 @@ void drawPinShadow(QPainter &painter, const QRect &pin, double opacity) {
     painter.setOpacity(opacity);
     for (int i = shadowExtent; i > 0; --i) {
         const qreal radius = i * 0.8;
-        painter.setBrush(QColor(0, 0, 0, 3 + (shadowExtent - i) * 2));
+        painter.setBrush(QColor(0, 0, 0, 2 + shadowExtent - i));
         painter.drawRoundedRect(QRectF(pin).adjusted(-radius, -i * 0.5, radius, i), radius, radius);
     }
     painter.setBrush(Qt::NoBrush);
-    painter.setPen(QPen(QColor(255, 255, 255, 110), 1));
-    painter.drawRect(QRectF(pin).adjusted(-0.5, -0.5, 0.5, 0.5));
+    // A single white outline outside the capture, following the toolbar corners.
+    painter.setPen(QPen(Qt::white, 2, Qt::SolidLine, Qt::SquareCap, Qt::MiterJoin));
+    const QRectF frame = QRectF(pin).adjusted(-1, -1, 1, 1);
+    constexpr int radius = kCornerRadius + 1;
+    QPainterPath outline(frame.bottomLeft());
+    outline.lineTo(frame.left(), frame.top() + radius);
+    outline.quadTo(frame.topLeft(), frame.topLeft() + QPointF(radius, 0));
+    outline.lineTo(frame.right() - radius, frame.top());
+    outline.quadTo(frame.topRight(), frame.topRight() + QPointF(0, radius));
+    outline.lineTo(frame.bottomRight());
+    outline.closeSubpath();
+    painter.drawPath(outline);
     painter.restore();
 }
 }  // namespace
@@ -202,25 +213,23 @@ void FloatingPinWindow::buildToolbar() {
 void FloatingPinWindow::applyToolbarStyle() {
     const double barAlpha = hovered_ ? 0.92 : std::max(0.32, opacity_ * 0.85);
     const int bgAlpha = static_cast<int>(std::lround(220.0 * barAlpha));
-    const int borderAlpha = static_cast<int>(std::lround(90.0 * barAlpha));
     const int textAlpha = static_cast<int>(std::lround(240.0 * std::max(0.55, barAlpha)));
     const int subAlpha = static_cast<int>(std::lround(170.0 * std::max(0.45, barAlpha)));
 
     toolbar_->setStyleSheet(QStringLiteral(R"(
         QWidget#GipinToolbar {
             background-color: rgba(24, 26, 31, %1);
-            border: 1px solid rgba(128, 128, 128, %2);
-            border-bottom: none;
-            border-top-left-radius: %3px;
-            border-top-right-radius: %3px;
+            border: none;
+            border-top-left-radius: %2px;
+            border-top-right-radius: %2px;
         }
         QLabel#GipinGrip {
-            color: rgba(255, 255, 255, %4);
+            color: rgba(255, 255, 255, %3);
             font-size: 12px;
             padding-right: 1px;
         }
         QLabel#GipinOpacityLabel {
-            color: rgba(255, 255, 255, %5);
+            color: rgba(255, 255, 255, %4);
             font-size: 11px;
             font-family: monospace;
         }
@@ -242,7 +251,7 @@ void FloatingPinWindow::applyToolbarStyle() {
             border-radius: 7px;
         }
         QPushButton#GipinButton, QPushButton#GipinCloseButton {
-            color: rgba(255, 255, 255, %5);
+            color: rgba(255, 255, 255, %4);
             background-color: transparent;
             border: none;
             border-radius: 5px;
@@ -262,7 +271,6 @@ void FloatingPinWindow::applyToolbarStyle() {
         }
     )")
                                 .arg(bgAlpha)
-                                .arg(borderAlpha)
                                 .arg(kCornerRadius)
                                 .arg(subAlpha)
                                 .arg(textAlpha));
@@ -554,9 +562,6 @@ void FloatingPinWindow::paintEvent(QPaintEvent *) {
     painter.drawPixmap(targetRect, pixmap_, QRectF(pixmap_.rect()));
     painter.restore();
 
-    const int borderAlpha = static_cast<int>(std::lround(200.0 * std::max(0.35, opacity_)));
-    painter.setPen(QPen(QColor(128, 128, 128, borderAlpha), 1.0));
-    painter.drawRect(targetRect.adjusted(0.5, 0.5, -0.5, -0.5));
 }
 
 bool FloatingPinWindow::isInteractiveChildAt(const QPoint &pos) const {
