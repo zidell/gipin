@@ -44,13 +44,13 @@ void drawPinShadow(QPainter &painter, const QRect &pin, double opacity) {
                           - QRegion(pin));
     painter.setPen(Qt::NoPen);
     painter.setOpacity(opacity);
-    // Replace each outer layer so overlapping fills never exceed 25% opacity.
+    // Replace each outer layer so overlapping fills never exceed 50% opacity.
     painter.setCompositionMode(QPainter::CompositionMode_Source);
     for (int i = shadowLayers; i > 0; --i) {
         const qreal spread = qreal(i * shadowExtent) / shadowLayers;
         const qreal radius = spread * 0.8;
         const qreal strength = qreal(shadowLayers + 1 - i) / shadowLayers;
-        painter.setBrush(QColor(0, 0, 0, qRound(64 * strength * strength)));
+        painter.setBrush(QColor(0, 0, 0, qRound(128 * strength * strength)));
         painter.drawRoundedRect(QRectF(pin).adjusted(-radius, -spread * 0.5, radius, spread), radius, radius);
     }
     painter.setBrush(Qt::NoBrush);

@@ -191,9 +191,9 @@ private slots:
         QCOMPARE(colorAt(pin.bottom() + 1), QColor(255, 255, 255, 128));
         QCOMPARE(colorAt(pin.top() - 1), QColor(255, 255, 255, 128));
         QCOMPARE(colorAt(pin.bottom() + 2).red(), 0);
-        QVERIFY(alphaAt(pin.bottom() + 2) >= 60);
+        QVERIFY(alphaAt(pin.bottom() + 2) >= 120);
         for (int offset = 2; offset <= pin.top(); ++offset) {
-            QVERIFY(alphaAt(pin.bottom() + offset) <= 64);
+            QVERIFY(alphaAt(pin.bottom() + offset) <= 128);
         }
         QVERIFY(alphaAt(pin.bottom() + 36) > 0);
         QVERIFY(alphaAt(pin.bottom() + 36) < alphaAt(pin.bottom() + 20));
