@@ -302,6 +302,16 @@ private slots:
         }
     }
 
+    void positionedPinClosesAfterInitialPlacement() {
+        QPixmap pm(320, 320);
+        pm.fill(Qt::blue);
+        gipin::FloatingPinWindow pin(pm, 1.0, QRect(150, 150, 320, 320 + gipin::kToolbarHeight));
+        pin.setAttribute(Qt::WA_DeleteOnClose, false);
+        pin.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&pin));
+        QTRY_VERIFY_WITH_TIMEOUT(!pin.isVisible(), 4000);
+    }
+
     void onlyMovedOrResizedPinsSurviveFade() {
         QPixmap pm(300, 200);
         pm.fill(Qt::blue);

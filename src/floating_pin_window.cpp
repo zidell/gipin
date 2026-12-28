@@ -514,6 +514,13 @@ void FloatingPinWindow::keepPin() {
 void FloatingPinWindow::moveEvent(QMoveEvent *event) {
     QWidget::moveEvent(event);
     if (initialGeometry_ && geometry().topLeft() != initialGeometry_->topLeft()) {
+        // Wayland reports (0, 0) when mapping a positioned top-level window.
+        // A real Wayland drag is handled by startSystemMove() in mouseMoveEvent.
+        if (geometry().topLeft().isNull() &&
+            QGuiApplication::platformName().startsWith(QStringLiteral("wayland"))) {
+            initialGeometry_->moveTopLeft(QPoint());
+            return;
+        }
         keepPin();
     }
 }
