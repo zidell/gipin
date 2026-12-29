@@ -12,45 +12,35 @@
 <meta property="og:title" content="Gipin — 화면을 잘라 그 자리에 띄워 두세요">
 <meta property="og:description" content="영역 캡처, 플로팅 핀, 클립보드 복사와 PNG 저장까지 한 번에.">
 <style>
-:root { color-scheme: light dark; --bg:#f6f7f9; --fg:#161a22; --mut:#5b6372; --card:#fff; --line:#dde1e8; --acc:#2563eb }
-@media (prefers-color-scheme: dark) { :root { --bg:#12151b; --fg:#e8ebf1; --mut:#9aa3b4; --card:#1b1f28; --line:#2c323e; --acc:#60a5fa } }
-body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.6 system-ui, sans-serif; word-break:keep-all }
-main { max-width:720px; margin:auto; padding:48px 20px }
-a { color:var(--acc) }
-h1 { display:flex; align-items:center; gap:12px; font-size:2rem; margin:0 }
-h2 { margin-top:2.4em; font-size:1.25rem }
-.lead { font-size:1.15rem; color:var(--mut) }
-.demo { margin:32px 0 }
-.fit { position:relative; overflow:hidden; border:1px solid var(--line); border-radius:14px; background:#3b4558 }
-.stage { position:absolute; left:0; top:0; width:680px; height:380px; transform-origin:0 0; font-size:13px; line-height:1.4; color:#1d2330 }
-.win { position:absolute; left:20px; top:20px; width:460px; height:340px; border-radius:8px; background:#fff; box-shadow:0 8px 24px #0005 }
-.doc { position:absolute; left:0; top:0; width:460px; height:340px }
-.title { position:absolute; left:0; top:0; right:0; height:30px; padding:5px 12px; background:#e6e9f0; border-radius:8px 8px 0 0; font-weight:600; box-sizing:border-box }
-.sheet { position:absolute; left:30px; top:60px; width:300px; height:132px; padding:8px 12px; box-sizing:border-box; border:1px solid #cfd6e4; border-radius:6px; background:#f4f7ff }
+main { max-width:700px; margin:auto }
+p, li { line-height:1.5 }
+figure { margin:1em 0 }
+/* 아래는 시연 애니메이션 배치용 */
+.fit { position:relative; overflow:hidden; border:1px solid }
+.stage { position:absolute; left:0; top:0; width:680px; height:380px; transform-origin:0 0; font-size:13px; line-height:1.4 }
+.win { position:absolute; left:20px; top:20px; width:460px; height:340px; border:1px solid #000; background:#fff }
+.doc { position:absolute; left:0; top:0; width:460px; height:340px; color:#000 }
+.title { position:absolute; left:0; top:0; right:0; height:30px; padding:5px 12px; border-bottom:1px solid #000; box-sizing:border-box }
+.sheet { position:absolute; left:30px; top:60px; width:300px; height:132px; padding:8px 12px; box-sizing:border-box; border:1px solid #999; background:#fff }
 .sheet b { display:block; margin-bottom:4px }
-.row { display:flex; justify-content:space-between; border-top:1px solid #dbe1ee; padding:3px 0 }
-.para { position:absolute; left:30px; width:390px; height:8px; border-radius:4px; background:#e3e6ed }
-.field { position:absolute; left:30px; width:240px; height:30px; padding:5px 10px; box-sizing:border-box; border:1px solid #b8c0d0; border-radius:6px }
-.field i { position:absolute; left:0; top:-20px; font-style:normal; color:#667; font-size:12px }
+.row { display:flex; justify-content:space-between; border-top:1px solid #ccc; padding:3px 0 }
+.para { position:absolute; left:30px; width:390px; height:1px; background:#999 }
+.field { position:absolute; left:30px; width:240px; height:30px; padding:5px 10px; box-sizing:border-box; border:1px solid #767676 }
+.field i { position:absolute; left:0; top:-20px; font-style:normal }
 .dim, .sel, .pin, .cur { position:absolute; left:0; top:0 }
-.dim { width:680px; height:380px; background:#0007 }
-.sel { border:2px solid #60a5fa; box-shadow:0 0 0 999px #0007; box-sizing:border-box }
-.pin { border-radius:6px; outline:1px solid #fffa; box-shadow:0 14px 36px #0008; transform-origin:0 0 }
-.bar { display:flex; justify-content:space-between; height:24px; padding:2px 8px; box-sizing:border-box; font-size:12px; background:#222834; color:#e8ebf1; border-radius:6px 6px 0 0 }
+.dim { width:680px; height:380px; background:#0003 }
+.sel { border:1px dashed #000; box-shadow:0 0 0 999px #0003; box-sizing:border-box }
+.pin { outline:2px solid #000; background:#fff; color:#000; transform-origin:0 0 }
+.bar { display:flex; justify-content:space-between; height:24px; padding:2px 8px; box-sizing:border-box; font-size:12px; border-bottom:1px solid #000; background:#eee }
 .clip { position:relative; width:300px; height:132px; overflow:hidden; background:#fff }
-.cur { width:18px; height:24px; filter:drop-shadow(0 1px 2px #0008) }
-.step { margin:10px 0 0; text-align:center; font-weight:600; min-height:1.6em }
-.dl { display:flex; flex-wrap:wrap; gap:10px; padding:0; list-style:none }
-.dl a { display:block; padding:10px 16px; border:1px solid var(--line); border-radius:10px; background:var(--card); text-decoration:none }
-table { border-collapse:collapse; width:100% }
-td { border-top:1px solid var(--line); padding:8px 8px 8px 0; vertical-align:top }
-pre { overflow-x:auto; background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px }
+.cur { width:18px; height:24px }
+.step { margin:.5em 0 0; text-align:center; min-height:1.6em }
 </style>
 </head>
 <body>
 <main>
 <h1><img src="logo.svg" width="44" height="44" alt=""> Gipin</h1>
-<p class="lead">화면에서 필요한 부분을 드래그하면, 그 자리에 항상 위에 뜨는 작은 창으로 고정합니다. 보면서 옮겨 적고, 나란히 비교하세요.</p>
+<p>화면에서 필요한 부분을 드래그하면, 그 자리에 항상 위에 뜨는 작은 창으로 고정합니다. 보면서 옮겨 적고, 나란히 비교하세요.</p>
 <figure class="demo" role="img" aria-label="문서의 표를 드래그로 캡처하면 똑같은 내용의 작은 창이 뜨고, 옆으로 옮겨 줄인 뒤 다른 화면에서 보면서 입력하는 모습">
 <div class="fit"><div class="stage" aria-hidden="true">
   <div class="win"><div class="doc" id="source">
@@ -76,6 +66,7 @@ pre { overflow-x:auto; background:var(--card); border:1px solid var(--line); bor
 </div></div>
 <figcaption class="step" id="step"></figcaption>
 </figure>
+<hr>
 <h2>하는 일</h2>
 <ul>
 <li>영역을 드래그하면 캡처한 위치와 크기 그대로 핀이 뜹니다. <kbd>Space</kbd>는 활성 창을 캡처합니다.</li>
@@ -84,7 +75,7 @@ pre { overflow-x:auto; background:var(--card); border:1px solid var(--line); bor
 <li>투명도 조절, 확대·축소, 원본 크기 복원을 지원합니다.</li>
 </ul>
 <h2>다운로드</h2>
-<ul class="dl">
+<ul>
 <li><a href="https://github.com/zidell/gipin/releases/latest/download/gipin-windows-x64.zip">Windows x64 (ZIP)</a></li>
 <li><a href="https://github.com/zidell/gipin/releases/latest/download/gipin-macos-arm64.zip">macOS Apple Silicon (ZIP)</a></li>
 <li><a href="https://github.com/zidell/gipin/releases/latest/download/gipin-linux-source.tar.gz">Linux KDE Wayland (소스)</a></li>
@@ -136,8 +127,7 @@ pre { overflow-x:auto; background:var(--card); border:1px solid var(--line); bor
     $('pin').style.transform = `translate(${px}px,${py}px) scale(${k})`;
     show($('form'), form);
     $('form').style.background = '#fff';
-    $('form').style.borderRadius = '8px';
-    $('f1').textContent = typed('123-456-7890', at(t, 7.1, 8.1));
+        $('f1').textContent = typed('123-456-7890', at(t, 7.1, 8.1));
     $('f2').textContent = typed('(주)새벽공방', at(t, 8.3, 9));
     $('f3').textContent = typed('1,280,000원', at(t, 9.2, 10));
 
