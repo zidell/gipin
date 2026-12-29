@@ -30,6 +30,7 @@ target_compile_definitions(gipin_lib PUBLIC GIPIN_VERSION="${PROJECT_VERSION}")
 set(GIPIN_README "${CMAKE_CURRENT_SOURCE_DIR}/docs/readme.txt")
 
 if(UNIX AND NOT APPLE)
+    target_sources(gipin_lib PRIVATE src/kwin_geometry.hpp src/kwin_geometry.cpp)
     target_link_libraries(gipin_lib PUBLIC Qt6::DBus)
     target_compile_definitions(gipin_lib PUBLIC GIPIN_HAVE_DBUS=1)
 endif()

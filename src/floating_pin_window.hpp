@@ -14,6 +14,7 @@
 #include <QPropertyAnimation>
 #include <QWidget>
 
+#include <functional>
 #include <optional>
 
 namespace gipin {
@@ -74,6 +75,8 @@ private:
     void updateHoverCursor(const QPoint &pos);
     bool beginMoveOrResize(const QPoint &pos, const QPointF &globalPos);
     void keepPin();
+    // 처음 위치·크기 그대로일 때만 next를 실행하고, 옮기거나 크기를 바꿨으면 핀을 유지한다.
+    void ifUntouched(std::function<void()> next);
 
     QPixmap pixmap_;
     QSize logicalImageSize_;
@@ -104,6 +107,10 @@ private:
     QPropertyAnimation fade_;
     bool kept_ = false;
     std::optional<QRect> initialGeometry_;
+#if defined(GIPIN_HAVE_DBUS)
+    bool baselineRequested_ = false;
+    QString baselineGeometry_;  // KWin이 알려준 처음 위치·크기
+#endif
 };
 
 }  // namespace gipin

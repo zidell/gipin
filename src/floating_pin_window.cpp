@@ -1,4 +1,7 @@
 #include "floating_pin_window.hpp"
+#if defined(GIPIN_HAVE_DBUS)
+#include "kwin_geometry.hpp"
+#endif
 #if defined(Q_OS_MACOS)
 #include "mac_window.hpp"
 #endif
@@ -91,7 +94,7 @@ FloatingPinWindow::FloatingPinWindow(
     fade_.setDuration(1000);
     fade_.setStartValue(1.0);
     fade_.setEndValue(0.0);
-    connect(&holdTimer_, &QTimer::timeout, this, [this]() {
+    const auto startFade = [this]() {
         // Wayland does not support setting opacity on the native window.
         if (QGuiApplication::platformName().startsWith(QStringLiteral("wayland"))) {
             auto *effect = new QGraphicsOpacityEffect(this);
@@ -103,8 +106,9 @@ FloatingPinWindow::FloatingPinWindow(
             fade_.setPropertyName("windowOpacity");
         }
         fade_.start();
-    });
-    connect(&fade_, &QVariantAnimation::finished, this, &QWidget::close);
+    };
+    connect(&holdTimer_, &QTimer::timeout, this, [this, startFade]() { ifUntouched(startFade); });
+    connect(&fade_, &QVariantAnimation::finished, this, [this]() { ifUntouched([this]() { close(); }); });
 
     setObjectName(QStringLiteral("GipinFloatingWindow"));
     setWindowFlags(Qt::Window | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint);
@@ -497,6 +501,35 @@ void FloatingPinWindow::showEvent(QShowEvent *event) {
         initialGeometry_ = geometry();
         holdTimer_.start(2000);
     }
+#if defined(GIPIN_HAVE_DBUS)
+    if (!baselineRequested_ && QGuiApplication::platformName().startsWith(QStringLiteral("wayland"))) {
+        baselineRequested_ = true;
+        // 처음 배치(제목 기반 KWin 배치)가 끝난 뒤의 위치·크기를 기준으로 삼는다.
+        QTimer::singleShot(500, this, [this]() {
+            queryPinGeometry(this, [this](const QString &geometry) { baselineGeometry_ = geometry; });
+        });
+    }
+#endif
+}
+
+void FloatingPinWindow::ifUntouched(std::function<void()> next) {
+#if defined(GIPIN_HAVE_DBUS)
+    // Wayland 앱은 자기 위치를 모르고 KWin이 옮기면 이벤트도 없으므로 KWin에 직접 묻는다.
+    if (!baselineGeometry_.isEmpty()) {
+        queryPinGeometry(this, [this, next](const QString &geometry) {
+            if (kept_) {
+                return;
+            }
+            if (!geometry.isEmpty() && geometry != baselineGeometry_) {
+                keepPin();
+            } else {
+                next();
+            }
+        });
+        return;
+    }
+#endif
+    next();
 }
 
 void FloatingPinWindow::keepPin() {
