@@ -1,5 +1,7 @@
 # Gipin
 
+[소개 페이지와 다운로드](https://zidell.github.io/gipin/)
+
 데스크톱 화면의 원하는 영역을 드래그해 즉시 독립된 플로팅 창으로 고정(pin)해 띄우는 경량 유틸리티입니다. C++20 + Qt 6 Widgets로 만들었으며 **Linux(KDE Plasma 6 Wayland) · macOS · Windows**에서 동작합니다.
 
 ## 주요 기능

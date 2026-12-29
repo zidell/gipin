@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gipin — 화면을 잘라 그 자리에 띄워 두세요</title>
+<meta name="description" content="드래그한 화면 영역을 항상 위에 뜨는 작은 창으로 고정합니다. Linux KDE Wayland, macOS, Windows용 오픈소스 앱.">
+<link rel="canonical" href="https://zidell.github.io/gipin/">
+<link rel="icon" href="logo.svg">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://zidell.github.io/gipin/">
+<meta property="og:title" content="Gipin — 화면을 잘라 그 자리에 띄워 두세요">
+<meta property="og:description" content="영역 캡처, 플로팅 핀, 클립보드 복사와 PNG 저장까지 한 번에.">
+<style>
+:root { color-scheme: light dark; --bg:#f6f7f9; --fg:#161a22; --mut:#5b6372; --card:#fff; --line:#dde1e8; --acc:#2563eb }
+@media (prefers-color-scheme: dark) { :root { --bg:#12151b; --fg:#e8ebf1; --mut:#9aa3b4; --card:#1b1f28; --line:#2c323e; --acc:#60a5fa } }
+body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.6 system-ui, sans-serif; word-break:keep-all }
+main { max-width:720px; margin:auto; padding:48px 20px }
+a { color:var(--acc) }
+h1 { display:flex; align-items:center; gap:12px; font-size:2rem; margin:0 }
+h2 { margin-top:2.4em; font-size:1.25rem }
+.lead { font-size:1.15rem; color:var(--mut) }
+.stage { position:relative; height:300px; margin:32px 0; border:1px solid var(--line); border-radius:14px; background:var(--card); overflow:hidden }
+.text { position:absolute; left:8%; top:18%; width:52%; height:10px; border-radius:5px; background:var(--line); box-shadow:0 28px var(--line), 0 56px var(--line), 0 84px var(--line), 0 112px var(--line), 0 140px var(--line) }
+.pin { position:absolute; left:14%; top:22%; width:220px; border-radius:6px; background:var(--card); outline:1px solid #fff8; box-shadow:0 14px 40px #0007; animation:pin 6s ease-in-out infinite }
+.bar { display:flex; justify-content:space-between; padding:4px 9px; font-size:12px; background:#222834; color:#e8ebf1; border-radius:6px 6px 0 0 }
+.shot { height:96px; background:linear-gradient(135deg,#60a5fa,#38bdf8); border-radius:0 0 6px 6px }
+@keyframes pin { 0%,20% { transform:translate(0,0) } 55%,90% { transform:translate(180px,90px) } 100% { transform:translate(0,0) } }
+@media (prefers-reduced-motion: reduce) { .pin { animation:none; transform:translate(120px,60px) } }
+.dl { display:flex; flex-wrap:wrap; gap:10px; padding:0; list-style:none }
+.dl a { display:block; padding:10px 16px; border:1px solid var(--line); border-radius:10px; background:var(--card); text-decoration:none }
+table { border-collapse:collapse; width:100% }
+td { border-top:1px solid var(--line); padding:8px 8px 8px 0; vertical-align:top }
+pre { overflow-x:auto; background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px }
+</style>
+</head>
+<body>
+<main>
+<h1><img src="logo.svg" width="44" height="44" alt=""> Gipin</h1>
+<p class="lead">화면에서 필요한 부분을 드래그하면, 그 자리에 항상 위에 뜨는 작은 창으로 고정합니다. 보면서 옮겨 적고, 나란히 비교하세요.</p>
+<div class="stage" role="img" aria-label="캡처한 화면 조각이 창이 되어 옮겨지는 모습">
+  <div class="text"></div>
+  <div class="pin"><div class="bar"><span>⋮⋮ 100%</span><span>×</span></div><div class="shot"></div></div>
+</div>
+<h2>하는 일</h2>
+<ul>
+<li>영역을 드래그하면 캡처한 위치와 크기 그대로 핀이 뜹니다. <kbd>Space</kbd>는 활성 창을 캡처합니다.</li>
+<li>캡처 즉시 클립보드에 복사하고 PNG로 저장합니다.</li>
+<li>옮기거나 크기를 바꾸면 남고, 그대로 두면 2초 뒤 서서히 닫힙니다.</li>
+<li>투명도 조절, 확대·축소, 원본 크기 복원을 지원합니다.</li>
+</ul>
+<h2>다운로드</h2>
+<ul class="dl">
+<li><a href="https://github.com/zidell/gipin/releases/latest/download/gipin-windows-x64.zip">Windows x64 (ZIP)</a></li>
+<li><a href="https://github.com/zidell/gipin/releases/latest/download/gipin-macos-arm64.zip">macOS Apple Silicon (ZIP)</a></li>
+<li><a href="https://github.com/zidell/gipin/releases/latest/download/gipin-linux-source.tar.gz">Linux KDE Wayland (소스)</a></li>
+</ul>
+<p>Windows 배포본은 미서명, macOS 배포본은 ad-hoc 서명이며 공증하지 않았습니다. 처음 실행할 때 운영체제 경고가 나타날 수 있습니다.</p>
+<p>Linux는 압축을 풀고 Qt 6, CMake, Ninja를 준비한 뒤 설치합니다.</p>
+<pre>./install.sh</pre>
+<h2>조작법</h2>
+<table>
+<tr><td>본체·제목표시줄 드래그</td><td>창 이동</td></tr>
+<tr><td>테두리·모서리 드래그</td><td>크기 조절</td></tr>
+<tr><td>좌우 스크롤, <kbd>[</kbd> <kbd>]</kbd></td><td>투명도</td></tr>
+<tr><td>상하 스크롤, <kbd>+</kbd> <kbd>-</kbd></td><td>확대·축소</td></tr>
+<tr><td><kbd>Esc</kbd>, <kbd>×</kbd></td><td>닫기</td></tr>
+</table>
+<p><a href="https://github.com/zidell/gipin">GitHub 저장소</a> · <a href="https://github.com/zidell/gipin#readme">전체 설명</a> · GPL v3</p>
+</main>
+</body>
+</html>
