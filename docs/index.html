@@ -20,13 +20,26 @@ a { color:var(--acc) }
 h1 { display:flex; align-items:center; gap:12px; font-size:2rem; margin:0 }
 h2 { margin-top:2.4em; font-size:1.25rem }
 .lead { font-size:1.15rem; color:var(--mut) }
-.stage { position:relative; height:300px; margin:32px 0; border:1px solid var(--line); border-radius:14px; background:var(--card); overflow:hidden }
-.text { position:absolute; left:8%; top:18%; width:52%; height:10px; border-radius:5px; background:var(--line); box-shadow:0 28px var(--line), 0 56px var(--line), 0 84px var(--line), 0 112px var(--line), 0 140px var(--line) }
-.pin { position:absolute; left:14%; top:22%; width:220px; border-radius:6px; background:var(--card); outline:1px solid #fff8; box-shadow:0 14px 40px #0007; animation:pin 6s ease-in-out infinite }
-.bar { display:flex; justify-content:space-between; padding:4px 9px; font-size:12px; background:#222834; color:#e8ebf1; border-radius:6px 6px 0 0 }
-.shot { height:96px; background:linear-gradient(135deg,#60a5fa,#38bdf8); border-radius:0 0 6px 6px }
-@keyframes pin { 0%,20% { transform:translate(0,0) } 55%,90% { transform:translate(180px,90px) } 100% { transform:translate(0,0) } }
-@media (prefers-reduced-motion: reduce) { .pin { animation:none; transform:translate(120px,60px) } }
+.demo { margin:32px 0 }
+.fit { position:relative; overflow:hidden; border:1px solid var(--line); border-radius:14px; background:#3b4558 }
+.stage { position:absolute; left:0; top:0; width:680px; height:380px; transform-origin:0 0; font-size:13px; line-height:1.4; color:#1d2330 }
+.win { position:absolute; left:20px; top:20px; width:460px; height:340px; border-radius:8px; background:#fff; box-shadow:0 8px 24px #0005 }
+.doc { position:absolute; left:0; top:0; width:460px; height:340px }
+.title { position:absolute; left:0; top:0; right:0; height:30px; padding:5px 12px; background:#e6e9f0; border-radius:8px 8px 0 0; font-weight:600; box-sizing:border-box }
+.sheet { position:absolute; left:30px; top:60px; width:300px; height:132px; padding:8px 12px; box-sizing:border-box; border:1px solid #cfd6e4; border-radius:6px; background:#f4f7ff }
+.sheet b { display:block; margin-bottom:4px }
+.row { display:flex; justify-content:space-between; border-top:1px solid #dbe1ee; padding:3px 0 }
+.para { position:absolute; left:30px; width:390px; height:8px; border-radius:4px; background:#e3e6ed }
+.field { position:absolute; left:30px; width:240px; height:30px; padding:5px 10px; box-sizing:border-box; border:1px solid #b8c0d0; border-radius:6px }
+.field i { position:absolute; left:0; top:-20px; font-style:normal; color:#667; font-size:12px }
+.dim, .sel, .pin, .cur { position:absolute; left:0; top:0 }
+.dim { width:680px; height:380px; background:#0007 }
+.sel { border:2px solid #60a5fa; box-shadow:0 0 0 999px #0007; box-sizing:border-box }
+.pin { border-radius:6px; outline:1px solid #fffa; box-shadow:0 14px 36px #0008; transform-origin:0 0 }
+.bar { display:flex; justify-content:space-between; height:24px; padding:2px 8px; box-sizing:border-box; font-size:12px; background:#222834; color:#e8ebf1; border-radius:6px 6px 0 0 }
+.clip { position:relative; width:300px; height:132px; overflow:hidden; background:#fff }
+.cur { width:18px; height:24px; filter:drop-shadow(0 1px 2px #0008) }
+.step { margin:10px 0 0; text-align:center; font-weight:600; min-height:1.6em }
 .dl { display:flex; flex-wrap:wrap; gap:10px; padding:0; list-style:none }
 .dl a { display:block; padding:10px 16px; border:1px solid var(--line); border-radius:10px; background:var(--card); text-decoration:none }
 table { border-collapse:collapse; width:100% }
@@ -38,10 +51,31 @@ pre { overflow-x:auto; background:var(--card); border:1px solid var(--line); bor
 <main>
 <h1><img src="logo.svg" width="44" height="44" alt=""> Gipin</h1>
 <p class="lead">화면에서 필요한 부분을 드래그하면, 그 자리에 항상 위에 뜨는 작은 창으로 고정합니다. 보면서 옮겨 적고, 나란히 비교하세요.</p>
-<div class="stage" role="img" aria-label="캡처한 화면 조각이 창이 되어 옮겨지는 모습">
-  <div class="text"></div>
-  <div class="pin"><div class="bar"><span>⋮⋮ 100%</span><span>×</span></div><div class="shot"></div></div>
-</div>
+<figure class="demo" role="img" aria-label="문서의 표를 드래그로 캡처하면 똑같은 내용의 작은 창이 뜨고, 옆으로 옮겨 줄인 뒤 다른 화면에서 보면서 입력하는 모습">
+<div class="fit"><div class="stage" aria-hidden="true">
+  <div class="win"><div class="doc" id="source">
+    <div class="title">견적서.pdf</div>
+    <div class="sheet"><b>입금 정보</b>
+      <div class="row"><span>은행</span><span>한빛은행</span></div>
+      <div class="row"><span>계좌</span><span>123-456-7890</span></div>
+      <div class="row"><span>예금주</span><span>(주)새벽공방</span></div>
+      <div class="row"><span>금액</span><span>1,280,000원</span></div>
+    </div>
+    <div class="para" style="top:220px"></div><div class="para" style="top:242px"></div><div class="para" style="top:264px;width:250px"></div>
+  </div>
+  <div class="doc" id="form">
+    <div class="title">인터넷 뱅킹 — 이체</div>
+    <div class="field" style="top:70px"><i>받는 계좌</i><span id="f1"></span></div>
+    <div class="field" style="top:130px"><i>받는 분</i><span id="f2"></span></div>
+    <div class="field" style="top:190px"><i>보낼 금액</i><span id="f3"></span></div>
+  </div></div>
+  <div class="dim" id="dim"></div>
+  <div class="sel" id="sel"></div>
+  <div class="pin" id="pin"><div class="bar"><span>⋮⋮ 100%</span><span>×</span></div><div class="clip" id="clip"></div></div>
+  <svg class="cur" id="cur" viewBox="0 0 18 24"><path d="M1 1v18l5-4 3 8 4-2-3-7h7z" fill="#fff" stroke="#000" stroke-width="1.5"/></svg>
+</div></div>
+<figcaption class="step" id="step"></figcaption>
+</figure>
 <h2>하는 일</h2>
 <ul>
 <li>영역을 드래그하면 캡처한 위치와 크기 그대로 핀이 뜹니다. <kbd>Space</kbd>는 활성 창을 캡처합니다.</li>
@@ -68,5 +102,60 @@ pre { overflow-x:auto; background:var(--card); border:1px solid var(--line); bor
 </table>
 <p><a href="https://github.com/zidell/gipin">GitHub 저장소</a> · <a href="https://github.com/zidell/gipin#readme">전체 설명</a> · GPL v3</p>
 </main>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const stage = document.querySelector('.stage'), fit = stage.parentElement;
+  const resize = () => { const k = fit.clientWidth / 680; stage.style.transform = `scale(${k})`; fit.style.height = 380 * k + 'px'; };
+  new ResizeObserver(resize).observe(fit); resize();
+
+  // 핀 내용은 원본 문서를 그대로 복제해 선택 영역만 보여 준다.
+  const copy = $('source').cloneNode(true);
+  copy.removeAttribute('id');
+  copy.style.cssText = 'left:-30px;top:-60px';
+  $('clip').append(copy);
+
+  const S = { x: 50, y: 80, w: 300, h: 132 };   // 선택 영역(무대 좌표)
+  const END = { x: 446, y: 36, k: 0.72 };        // 옮기고 줄인 핀
+  const lerp = (a, b, p) => a + (b - a) * p;
+  const at = (t, a, b) => { const p = Math.min(1, Math.max(0, (t - a) / (b - a))); return p * p * (3 - 2 * p); };
+  const typed = (s, p) => s.slice(0, Math.round(s.length * p));
+  const show = (el, on) => el.style.opacity = on;
+
+  function render(t) {
+    const drag = at(t, 1, 2.4), move = at(t, 3.2, 4.8), shrink = move, form = at(t, 6.4, 6.9);
+    const pinned = t >= 2.4;
+    show($('dim'), t >= .5 && t < 1 ? 1 : 0);
+    show($('sel'), t >= 1 && !pinned ? 1 : 0);
+    Object.assign($('sel').style, { transform: `translate(${S.x}px,${S.y}px)`, width: S.w * drag + 'px', height: S.h * drag + 'px' });
+
+    // 핀은 캡처한 자리에 그대로 뜬다(위쪽 24px은 제목표시줄).
+    const k = lerp(1, END.k, shrink);
+    const px = lerp(S.x, END.x, move), py = lerp(S.y - 24, END.y, move);
+    show($('pin'), pinned ? 1 : 0);
+    $('pin').style.transform = `translate(${px}px,${py}px) scale(${k})`;
+    show($('form'), form);
+    $('form').style.background = '#fff';
+    $('form').style.borderRadius = '8px';
+    $('f1').textContent = typed('123-456-7890', at(t, 7.1, 8.1));
+    $('f2').textContent = typed('(주)새벽공방', at(t, 8.3, 9));
+    $('f3').textContent = typed('1,280,000원', at(t, 9.2, 10));
+
+    let x, y;
+    if (t < 2.4) { x = lerp(lerp(560, S.x, at(t, 0, .9)), S.x + S.w, drag); y = lerp(lerp(320, S.y, at(t, 0, .9)), S.y + S.h, drag); }
+    else if (t < 5.2) { const grab = at(t, 2.6, 3.1); x = lerp(S.x + S.w, px + 120 * k, grab); y = lerp(S.y + S.h, py + 12 * k, grab); }
+    else { const out = at(t, 5.6, 6.8); x = lerp(px + 120 * k, 300, out); y = lerp(py + 12 * k, 110, out); }
+    $('cur').style.transform = `translate(${x}px,${y}px)`;
+
+    $('step').textContent = t < 2.4 ? '① 필요한 영역을 드래그' : t < 3.1 ? '② 그 자리에 똑같은 창이 뜹니다'
+      : t < 6.4 ? '③ 옆으로 옮기면서 원하는 크기로' : '④ 화면이 바뀌어도 남아서, 보면서 입력';
+  }
+
+  const fixed = new URLSearchParams(location.search).get('t');
+  if (fixed !== null) render(Number(fixed));
+  else if (matchMedia('(prefers-reduced-motion: reduce)').matches) render(11);
+  else { const t0 = performance.now(); const tick = now => { render(((now - t0) / 1000) % 12); requestAnimationFrame(tick); }; requestAnimationFrame(tick); }
+})();
+</script>
 </body>
 </html>
