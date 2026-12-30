@@ -723,16 +723,6 @@ bool copyPixmapToClipboard(const QPixmap &pixmap) {
 }
 
 QIcon loadAppIcon() {
-    const QString exeDir = QCoreApplication::applicationDirPath();
-    const QStringList candidates = {
-        exeDir + QStringLiteral("/../icons/%1.svg").arg(QString::fromLatin1(kAppId)),
-        exeDir + QStringLiteral("/icons/%1.svg").arg(QString::fromLatin1(kAppId)),
-    };
-    for (const QString &candidate : candidates) {
-        if (QFileInfo::exists(candidate)) {
-            return QIcon(candidate);
-        }
-    }
     return QIcon::fromTheme(QString::fromLatin1(kAppId), QIcon(QStringLiteral(":/gipin.png")));
 }
 
