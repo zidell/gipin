@@ -2,6 +2,7 @@
 #include "floating_pin_window.hpp"
 #include "gipin_config.hpp"
 #include "gipin_core.hpp"
+#include "hotkey.hpp"
 
 #include <QColor>
 #include <QDateTime>
@@ -381,7 +382,7 @@ private slots:
         QCOMPARE(r.config.autoCopy, d.autoCopy);
         QCOMPARE(r.config.autoSave, d.autoSave);
         QCOMPARE(r.config.macHotkey, d.macHotkey);
-        QCOMPARE(r.setKeys.size(), 5);
+        QCOMPARE(r.setKeys.size(), 6);
         // 모든 키 위에 설명 주석이 있어야 한다
         const QStringList lines = gipin::defaultConfigText().split(QLatin1Char('\n'));
         for (int i = 0; i < lines.size(); ++i) {
@@ -433,15 +434,16 @@ private slots:
         QVERIFY(r.setKeys.isEmpty());
     }
 
-    void validateMacHotkeyGrammar() {
-        QVERIFY(!gipin::validateMacHotkey(QStringLiteral("Cmd+Shift+4")).has_value());
-        QVERIFY(!gipin::validateMacHotkey(QStringLiteral("ctrl+alt+z")).has_value());
-        QVERIFY(!gipin::validateMacHotkey(QStringLiteral("Command+F12")).has_value());
-        QVERIFY(gipin::validateMacHotkey(QStringLiteral("4")).has_value());
-        QVERIFY(gipin::validateMacHotkey(QStringLiteral("Cmd+Shift")).has_value());
-        QVERIFY(gipin::validateMacHotkey(QStringLiteral("Cmd+4+5")).has_value());
-        QVERIFY(gipin::validateMacHotkey(QStringLiteral("Cmd+F13")).has_value());
-        QVERIFY(gipin::validateMacHotkey(QStringLiteral("Super+4")).has_value());
+    void validateHotkeyGrammar() {
+        QVERIFY(!gipin::validateHotkey(QStringLiteral("Cmd+Shift+4")).has_value());
+        QVERIFY(!gipin::validateHotkey(QStringLiteral("ctrl+alt+z")).has_value());
+        QVERIFY(!gipin::validateHotkey(QStringLiteral("Command+F12")).has_value());
+        QVERIFY(gipin::validateHotkey(QStringLiteral("4")).has_value());
+        QVERIFY(gipin::validateHotkey(QStringLiteral("Cmd+Shift")).has_value());
+        QVERIFY(gipin::validateHotkey(QStringLiteral("Cmd+4+5")).has_value());
+        QVERIFY(gipin::validateHotkey(QStringLiteral("Cmd+F13")).has_value());
+        QVERIFY(!gipin::validateHotkey(QStringLiteral("Super+4")).has_value());
+        QVERIFY(gipin::validateHotkey(QStringLiteral("Hyper+4")).has_value());
     }
 
     void writeDefaultConfigDoesNotOverwrite() {

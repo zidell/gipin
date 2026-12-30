@@ -23,6 +23,9 @@ class FloatingPinWindow : public QWidget {
     Q_OBJECT
 
 public:
+    // 0 이하면 자동으로 사라지지 않는다. show() 전에 부른다.
+    void setFadeDelayMs(int milliseconds) { fadeDelayMs_ = milliseconds; }
+
     FloatingPinWindow(
         const QPixmap &pixmap,
         double initialOpacity = kDefaultOpacity,
@@ -106,6 +109,7 @@ private:
     QTimer holdTimer_;
     QPropertyAnimation fade_;
     bool kept_ = false;
+    int fadeDelayMs_ = 2000;
     std::optional<QRect> initialGeometry_;
 #if defined(GIPIN_HAVE_DBUS)
     bool baselineRequested_ = false;

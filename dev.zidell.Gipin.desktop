@@ -9,3 +9,12 @@ Categories=Utility;
 StartupNotify=false
 StartupWMClass=dev.zidell.Gipin
 X-KDE-DBUS-Restricted-Interfaces=org.kde.KWin.ScreenShot2
+Actions=tray;settings;
+
+[Desktop Action tray]
+Name=트레이에 상주
+Exec=gipin --tray
+
+[Desktop Action settings]
+Name=설정
+Exec=gipin --settings

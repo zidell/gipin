@@ -2,6 +2,7 @@
 #include "floating_pin_window.hpp"
 #include "gipin_config.hpp"
 #include "gipin_core.hpp"
+#include "tray_app.hpp"
 #if defined(Q_OS_MACOS)
 #include "mac_window.hpp"
 #endif
@@ -61,6 +62,15 @@ struct CliOptions {
         QStringLiteral("screenshots-dir"),
         QStringLiteral("자동 저장 폴더. 우선순위: 이 인자 > 환경변수 GIPIN_SCREENSHOTS_DIR > config.toml > OS 기본"),
         QStringLiteral("dir")};
+    QCommandLineOption tray{
+        {QStringLiteral("tray"), QStringLiteral("hotkey")},
+        QStringLiteral("트레이·메뉴바에 상주하며 전역 단축키를 받습니다 (macOS는 인자 없이 실행해도 상주)")};
+    QCommandLineOption capture{
+        QStringLiteral("capture"),
+        QStringLiteral("바로 영역 캡처 (Windows·Linux는 인자 없이 실행해도 같음)")};
+    QCommandLineOption settings{
+        QStringLiteral("settings"),
+        QStringLiteral("설정 창 열기")};
     QCommandLineOption configPath{
         QStringLiteral("config-path"),
         QStringLiteral("실제 사용자 설정 파일(config.toml)의 절대 경로를 출력하고 종료 (파일이 없으면 생성될 위치)")};
@@ -95,7 +105,7 @@ void configureParser(QCommandLineParser &parser, const CliOptions &o) {
     parser.addVersionOption();
     parser.addPositionalArgument(QStringLiteral("image"), QStringLiteral("캡처 대신 바로 플로팅할 이미지 파일 경로"), QStringLiteral("[image]"));
     parser.addOptions({o.opacity, o.geometry, o.screenshotsDir, o.configPath, o.printDefaultConfig, o.initConfig,
-                       o.checkConfig, o.showConfig});
+                       o.checkConfig, o.showConfig, o.tray, o.capture, o.settings});
 }
 
 // 도움말·버전·설정 명령은 GUI 생성·화면 캡처 전에 처리한다.
@@ -158,6 +168,18 @@ int main(int argc, char *argv[]) {
     configureParser(parser, options);
     parser.process(app);
 
+    if (parser.isSet(options.settings)) {
+        return gipin::runSettings(app);
+    }
+    bool tray = parser.isSet(options.tray);
+#if defined(Q_OS_MACOS)
+    // .app을 그냥 실행하면 메뉴바에 상주한다.
+    tray = tray || app.arguments().size() == 1;
+#endif
+    if (tray) {
+        return gipin::runTray(app);
+    }
+
     // 첫 실행이면 주석 포함 기본 설정 파일을 만들어 둔다(있으면 건드리지 않음).
     const QString configPath = gipin::configFilePath();
     gipin::writeDefaultConfigIfMissing(configPath);
@@ -194,6 +216,8 @@ int main(int argc, char *argv[]) {
             config)
             .value;
 
+    const int fadeDelayMs = qRound(config.fadeAfterSeconds * 1000);
+
     QScreen *screen = QGuiApplication::screenAt(QCursor::pos());
     if (!screen) {
         screen = QGuiApplication::primaryScreen();
@@ -216,6 +240,7 @@ int main(int argc, char *argv[]) {
         if (!icon.isNull()) {
             window->setWindowIcon(icon);
         }
+        window->setFadeDelayMs(fadeDelayMs);
         window->show();
         return app.exec();
     }
@@ -248,7 +273,7 @@ int main(int argc, char *argv[]) {
 
     const bool autoCopy = config.autoCopy;
     const bool autoSave = config.autoSave;
-    auto showPinnedWindow = [screenGeom, opacity, screenshotsDir, icon, autoCopy, autoSave](
+    auto showPinnedWindow = [screenGeom, opacity, screenshotsDir, icon, autoCopy, autoSave, fadeDelayMs](
                                 const QPixmap &cropped,
                                 const std::optional<QRect> &globalSel) {
         if (cropped.isNull()) {
@@ -263,6 +288,7 @@ int main(int argc, char *argv[]) {
         if (!icon.isNull()) {
             window->setWindowIcon(icon);
         }
+        window->setFadeDelayMs(fadeDelayMs);
         window->show();
         gipin::forceActivatePlatformWindow(window);
         if (autoCopy) {

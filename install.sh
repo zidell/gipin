@@ -14,7 +14,7 @@ cmake --build "$build_dir"
 mkdir -p "$bin_dir" "$app_dir" "$icon_dir" "$doc_dir"
 
 ln -sfn "$build_dir/gipin" "$bin_dir/gipin"
-sed "s|^Exec=gipin$|Exec=$bin_dir/gipin|" "$repo_dir/dev.zidell.Gipin.desktop" > "$app_dir/dev.zidell.Gipin.desktop"
+sed "s|^Exec=gipin|Exec=$bin_dir/gipin|" "$repo_dir/dev.zidell.Gipin.desktop" > "$app_dir/dev.zidell.Gipin.desktop"
 chmod 644 "$app_dir/dev.zidell.Gipin.desktop"
 ln -sfn "$repo_dir/icons/dev.zidell.Gipin.svg" "$icon_dir/dev.zidell.Gipin.svg"
 ln -sfn "$repo_dir/docs/readme.txt" "$doc_dir/readme.txt"

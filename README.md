@@ -6,13 +6,15 @@
 
 ## 주요 기능
 
-- **자동 닫기**: 핀은 2초간 표시된 뒤 1초 동안 서서히 사라집니다. 사라지기 전에 위치나 크기를 바꾸면 원래 투명도로 돌아와 직접 닫을 때까지 유지됩니다.
+- **자동 닫기**: 핀은 기본 2초간 표시된 뒤 1초 동안 서서히 사라집니다. 시간은 설정에서 바꾸거나 끌 수 있습니다. 사라지기 전에 위치나 크기를 바꾸면 원래 투명도로 돌아와 직접 닫을 때까지 유지됩니다.
+
+- **트레이·메뉴바 상주**: 화면 캡처 메뉴, 전역 단축키, 설정 창(단축키·자동 저장과 폴더·클립보드 복사·사라지는 시간·초기 불투명도·로그인 시 실행)을 제공합니다.
 
 - **즉시 크롭 & 원위치 플로팅**: 전체 화면 스냅샷 위에서 영역을 드래그해 놓는 즉시, 캡처된 위치와 보여지는 크기 그대로 독립된 플로팅 창을 띄웁니다.
 - **OS별 고속 캡처**:
   - **Linux (KDE Plasma 6)**: `org.kde.KWin.ScreenShot2` D-Bus API로 raw 픽셀을 파이프로 직접 받아 zero-copy `QImage`로 렌더링하며, 미지원 환경에서는 `spectacle`·`grim`으로 폴백합니다.
   - **Windows**: `QScreen::grabWindow(0)`로 외부 프로세스·임시 파일 없이 활성 모니터를 즉시 메모리 캡처합니다.
-  - **macOS**: 활성 모니터 영역에 대해 `screencapture -x -t bmp -R`로 비압축 고속 캡처하며 `NSFloatingWindowLevel` / `CanJoinAllSpaces`로 Space·전체화면 위에도 플로팅됩니다. 앱 번들 실행 파일(`Gipin.app/Contents/MacOS/Gipin --hotkey`) 자체가 Qt·AppKit 없이 Carbon만 링크한 순수 C 리스너로 동작해, macOS 권한 화면에 `Gipin` 이름과 아이콘으로 표시되면서 대기 메모리를 최소화합니다.
+  - **macOS**: 활성 모니터 영역에 대해 `screencapture -x -t bmp -R`로 비압축 고속 캡처하며 `NSFloatingWindowLevel` / `CanJoinAllSpaces`로 Space·전체화면 위에도 플로팅됩니다.
 - **리사이즈 & 비율 자동 스냅**: 창 테두리·모서리 드래그로 자유롭게 크기를 조절할 수 있고, 리사이즈를 마치면 이미지 원본 비율에 딱 맞게 스냅되어 상단 제목표시줄이 좌우로 삐져나가지 않습니다.
 - **투명도 조절**: 상단 제목표시줄(32px)의 슬라이더 또는 투핑거 좌우 스크롤로 `15% ~ 100%` 사이에서 투명도를 부드럽게 조절할 수 있습니다.
 - **캡처 즉시 클립보드 복사·자동 저장**: 영역 또는 활성 창 캡처를 완료하면 자동으로 클립보드에 복사하고 지정 폴더에 원본 PNG를 저장합니다. Wayland에서는 `wl-copy`를 사용해 포커스 없이도 복사되고 창을 닫은 뒤에도 클립보드가 유지됩니다.
@@ -50,7 +52,7 @@ cmake --build build-rel
 ctest --test-dir build-rel --output-on-failure
 ```
 
-결과 번들은 `build-rel/Gipin.app`이며 `/Applications/Gipin.app`에 설치해 사용합니다. `/Applications/Gipin.app/Contents/MacOS/Gipin --hotkey`는 Qt 없이 Carbon `RegisterEventHotKey`만 사용해 `Cmd+Shift+4`를 대기하다가 입력 시에만 번들 내부의 `GipinUI`를 띄웁니다. 단축키는 `config.toml`의 `mac_hotkey`로 바꿀 수 있습니다.
+결과 번들은 `build-rel/Gipin.app`이며 `/Applications/Gipin.app`에 설치해 사용합니다. 앱을 실행하면 메뉴바에 상주하고 `Cmd+Shift+4`로 캡처합니다.
 
 ### Windows (MSVC + Qt 6)
 
@@ -65,7 +67,10 @@ windeployqt --release build-win-release\gipin.exe
 ## 실행
 
 ```bash
-gipin                                        # 영역 크롭 후 플로팅
+gipin                                        # 영역 크롭 후 플로팅 (macOS 앱은 메뉴바 상주)
+gipin --tray                                 # 트레이·메뉴바 상주
+gipin --capture                              # 영역 크롭 후 플로팅
+gipin --settings                             # 설정 창
 gipin /path/to/image.png                     # 기존 이미지 파일 바로 플로팅
 gipin --opacity 0.75                         # 이번 실행의 초기 투명도 (0.15 ~ 1.0)
 gipin --geometry 640,372,820,568             # 초기 위치·크기 지정 (X,Y,W,H)
@@ -84,7 +89,7 @@ gipin --screenshots-dir ~/Pictures/gipin     # 이번 실행의 자동 저장 �
 | macOS | `~/Library/Application Support/gipin/config.toml` | `Gipin.app/Contents/Resources/readme.txt` |
 | Windows | `%APPDATA%\gipin\config.toml` | `gipin.exe` 옆 `readme.txt` |
 
-설정 파일은 TOML 1.0의 부분집합(최상위 `키 = 값`)입니다. 각 키 바로 위 주석에 의미·타입·허용값·기본값·적용 시점이 있습니다. 첫 캡처나 `install.sh` 실행 때 주석 포함 기본 파일이 만들어지고, 그 뒤로 gipin은 이 파일을 다시 쓰지 않습니다.
+설정 파일은 TOML 1.0의 부분집합(최상위 `키 = 값`)입니다. 각 키 바로 위 주석에 의미·타입·허용값·기본값·적용 시점이 있습니다. 첫 캡처나 `install.sh` 실행 때 주석 포함 기본 파일이 만들어지고, 그 뒤에는 설정 창에서 저장할 때만 바꾼 값의 줄을 고치고 주석은 유지합니다.
 
 | 키 | 기본값 | 내용 |
 | --- | --- | --- |
@@ -92,9 +97,10 @@ gipin --screenshots-dir ~/Pictures/gipin     # 이번 실행의 자동 저장 �
 | `screenshots_dir` | `""` | 자동 저장 폴더 (빈 값이면 OS 기본 폴더: Linux `~/ssh-storage/screenshots`, Windows `사진\Screenshots`, macOS는 외장 `ssh-storage` → `~/ssh-storage` → `사진/Screenshots`) |
 | `auto_copy` | `true` | 캡처 직후 클립보드 자동 복사 |
 | `auto_save` | `true` | 캡처 직후 PNG 자동 저장 |
-| `mac_hotkey` | `"Cmd+Shift+4"` | macOS 상주 리스너의 전역 단축키 |
+| `hotkey` | `""` | 트레이의 전역 캡처 단축키. 빈 값은 macOS `Cmd+Shift+4`, Windows·Linux `Ctrl+Shift+4`, `"none"`은 끔. 예전 `mac_hotkey`도 `hotkey`가 비어 있으면 macOS에서 계속 읽습니다 |
+| `fade_after_seconds` | `2.0` | 핀이 사라지기 시작할 때까지의 초 (`0` = 사라지지 않음) |
 
-우선순위는 명령줄 인자 > 환경변수 `GIPIN_SCREENSHOTS_DIR`(자동 저장 폴더만) > `config.toml` > 기본값입니다. gipin은 캡처할 때마다 새로 실행되므로 설정은 다음 캡처부터 반영됩니다. `mac_hotkey`만 상주 리스너를 다시 시작해야 합니다.
+우선순위는 명령줄 인자 > 환경변수 `GIPIN_SCREENSHOTS_DIR`(자동 저장 폴더만) > `config.toml` > 기본값입니다. 설정은 다음 캡처부터 반영되고, 실행 중인 트레이는 단축키를 바로 다시 등록합니다.
 
 ```bash
 gipin --config-path            # 활성 설정 파일 경로 (GUI·캡처 없이 바로 종료)
@@ -104,7 +110,7 @@ gipin --check-config           # 문법·타입·범위 검사 (문제 있으면
 gipin --show-config            # 지금 적용될 값과 출처
 ```
 
-키·기본값·설명의 단일 원본은 `src/gipin_config.cpp`의 스키마 표입니다. 기본 설정 파일, 검사, 테스트가 모두 이 표에서 나옵니다. 키를 추가하거나 바꾸면 `docs/readme.txt`의 항목 목록도 함께 고칩니다. macOS 리스너(`src/mac_launcher.c`)는 Qt 없이 `mac_hotkey` 한 줄만 직접 읽으므로, 단축키 문법을 바꾸면 `validateMacHotkey`와 함께 맞춥니다.
+키·기본값·설명의 단일 원본은 `src/gipin_config.cpp`의 스키마 표입니다. 기본 설정 파일, 검사, 테스트가 모두 이 표에서 나옵니다. 키를 추가하거나 바꾸면 `docs/readme.txt`의 항목 목록도 함께 고칩니다.
 
 ## 조작법
 
@@ -126,7 +132,7 @@ gipin --show-config            # 지금 적용될 값과 출처
 
 Wayland 프로토콜은 클라이언트가 스스로 항상 위(Keep Above)나 창 좌표를 강제하는 것을 제한합니다. KDE Plasma 6에서 최상의 사용감을 얻으려면 다음을 함께 설정하는 것을 권장합니다.
 
-- **전역 단축키**: KDE 시스템 설정 → 단축키에서 원하는 조합키(예: `Meta+Ctrl+Alt+C`)를 `Gipin` 실행에 연결
+- **전역 단축키**: 트레이(`gipin --tray`)가 KDE 전역 단축키로 직접 등록합니다. 다른 동작이 이미 쓰는 조합이면 알려 주므로 설정에서 바꾸거나 기존 연결을 해제하세요. 트레이 없이 KDE 시스템 설정에서 `gipin` 실행에 연결해도 됩니다.
 - **KWin 창 규칙 (`kwinrulesrc`)**: `wmclass=dev.zidell.Gipin`에 대해 `Keep above: Force Yes`, `No titlebar and frame: Force Yes` 설정
 - **원위치 배치**: `FloatingPinWindow`는 창 생성 직후 초기 타이틀을 `Gipin@x,y,w,h` 형식으로 250ms 동안 노출하므로, KWin 스크립트에서 `windowAdded` 시 `frameGeometry`를 1회 배치하면 크롭한 자리에 정확히 겹쳐 띄울 수 있습니다.
 

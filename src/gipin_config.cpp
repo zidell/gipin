@@ -1,6 +1,7 @@
 #include "gipin_config.hpp"
 
 #include "gipin_core.hpp"
+#include "hotkey.hpp"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -143,25 +144,62 @@ const QList<SchemaEntry> &schema() {
             },
         },
         {
-            "mac_hotkey",
-            "\"Cmd+Shift+4\"",
+            "hotkey",
+            "\"\"",
             {
-                QStringLiteral("macOS 전용: 상주 리스너(Gipin.app/Contents/MacOS/Gipin --hotkey)가 캡처를 시작하는 전역 단축키."),
-                QStringLiteral("타입: 문자열. 기본값: \"Cmd+Shift+4\".  예: \"단축키를 Cmd+Shift+2로 바꿔줘\""),
+                QStringLiteral("트레이(gipin --tray, macOS는 앱 실행)가 등록하는 전역 캡처 단축키.  예: \"단축키를 Ctrl+Shift+2로 바꿔줘\""),
+                QStringLiteral("타입: 문자열. 기본값: \"\" (macOS Cmd+Shift+4, Windows·Linux Ctrl+Shift+4). \"none\"이면 등록하지 않습니다."),
                 QStringLiteral("형식: 수식키 하나 이상 + 키 하나를 '+'로 연결. 대소문자 무관."),
-                QStringLiteral("  수식키: Cmd(Command) / Shift / Option(Opt, Alt) / Ctrl(Control)"),
-                QStringLiteral("  키: A-Z, 0-9, F1-F12"),
-                QStringLiteral("적용: 리스너를 다시 시작해야 합니다 (LaunchAgent면 launchctl kickstart -k gui/$(id -u)/<Label>)."),
-                QStringLiteral("잘못된 값이면 리스너는 경고를 stderr에 남기고 Cmd+Shift+4를 씁니다."),
-                QStringLiteral("Linux(KDE 전역 단축키)·Windows(AutoHotkey 등)의 단축키는 gipin 밖에서 정하므로 이 값과 무관합니다."),
+                QStringLiteral("  수식키: Cmd(Command, Meta, Win) / Ctrl(Control) / Alt(Option, Opt) / Shift.  키: A-Z, 0-9, F1-F12"),
+                QStringLiteral("적용: 실행 중인 트레이가 저장 즉시 다시 등록합니다. Linux 전역 단축키는 KDE에서만 지원합니다."),
             },
             [](const ParsedValue &v, Config &c) -> std::optional<QString> {
                 if (auto err = expectType(v, ValueType::String)) {
                     return err;
                 }
                 const QString value = v.value.toString().trimmed();
-                if (auto err = validateMacHotkey(value)) {
+                if (!value.isEmpty() && value.compare(QLatin1String("none"), Qt::CaseInsensitive) != 0) {
+                    if (auto err = validateHotkey(value)) {
+                        return err;
+                    }
+                }
+                c.hotkey = value;
+                return std::nullopt;
+            },
+        },
+        {
+            "fade_after_seconds",
+            "2.0",
+            {
+                QStringLiteral("핀을 띄운 뒤 서서히 사라지기 시작할 때까지의 시간(초).  예: \"핀이 사라지지 않게 해줘\" → 0"),
+                QStringLiteral("타입: 실수. 허용 범위: 0..3600 (0 = 사라지지 않음). 기본값: 2.0."),
+                QStringLiteral("그 전에 위치나 크기를 바꾼 핀은 직접 닫을 때까지 남습니다."),
+            },
+            [](const ParsedValue &v, Config &c) -> std::optional<QString> {
+                if (auto err = expectType(v, ValueType::Float)) {
                     return err;
+                }
+                const double d = v.value.toDouble();
+                if (!std::isfinite(d) || d < 0.0 || d > kMaxFadeAfterSeconds) {
+                    return QStringLiteral("허용 범위는 0..3600입니다 (현재 %1)").arg(d);
+                }
+                c.fadeAfterSeconds = d;
+                return std::nullopt;
+            },
+        },
+        {
+            "mac_hotkey",
+            "\"\"",
+            {},  // 예전 키: 읽기만 하고 기본 파일에는 쓰지 않는다
+            [](const ParsedValue &v, Config &c) -> std::optional<QString> {
+                if (auto err = expectType(v, ValueType::String)) {
+                    return err;
+                }
+                const QString value = v.value.toString().trimmed();
+                if (!value.isEmpty()) {
+                    if (auto err = validateHotkey(value)) {
+                        return err;
+                    }
                 }
                 c.macHotkey = value;
                 return std::nullopt;
@@ -326,13 +364,6 @@ void writeErr(const QString &text) {
     std::fflush(stderr);
 }
 
-QString tomlQuote(const QString &value) {
-    QString out = value;
-    out.replace(QLatin1Char('\\'), QStringLiteral("\\\\"));
-    out.replace(QLatin1Char('"'), QStringLiteral("\\\""));
-    return QLatin1Char('"') + out + QLatin1Char('"');
-}
-
 QString expandHome(const QString &path) {
     if (path == QLatin1String("~")) {
         return QDir::homePath();
@@ -355,6 +386,13 @@ const QStringList &configCommands() {
 }
 
 }  // namespace
+
+QString tomlQuote(const QString &value) {
+    QString out = value;
+    out.replace(QLatin1Char('\\'), QStringLiteral("\\\\"));
+    out.replace(QLatin1Char('"'), QStringLiteral("\\\""));
+    return QLatin1Char('"') + out + QLatin1Char('"');
+}
 
 QString configFilePath() {
 #if defined(Q_OS_WIN)
@@ -402,15 +440,17 @@ QString defaultConfigText() {
         QStringLiteral("# 화면 영역을 크롭해 플로팅 창으로 띄우는 Gipin의 사용자 설정 파일입니다. 사람과 AI 에이전트가 직접 편집합니다."),
         QStringLiteral("# 형식: TOML 1.0의 부분집합 — 최상위 `키 = 값`만, 값은 문자열(\"...\" / '...')·숫자·true/false. UTF-8."),
         QStringLiteral("#       테이블([섹션])·배열·여러 줄 문자열은 지원하지 않습니다. `#` 뒤는 주석입니다."),
-        QStringLiteral("# 적용: gipin은 캡처할 때마다 새로 실행되므로 저장 후 다음 캡처부터 반영됩니다. 재시작·재로드가 필요 없습니다."),
-        QStringLiteral("#       예외: mac_hotkey는 macOS 상주 리스너를 다시 시작해야 반영됩니다."),
-        QStringLiteral("# 이 파일은 gipin이 쓰지 않습니다(처음 한 번 생성할 때만). 편집한 주석과 값은 그대로 유지됩니다."),
+        QStringLiteral("# 적용: 저장 후 다음 캡처부터 반영되고, 실행 중인 트레이는 단축키를 바로 다시 등록합니다. 재시작이 필요 없습니다."),
+        QStringLiteral("# gipin은 처음 생성할 때와 설정 창에서 저장할 때만 씁니다. 설정 창은 바꾼 값의 줄만 고치고 주석은 유지합니다."),
         QStringLiteral("# 없는 키는 기본값을 씁니다. 키를 지우면 기본값으로 돌아갑니다."),
         QStringLiteral("# 잘못된 값: 그 키만 기본값을 쓰고 stderr에 경고합니다. 편집 후 `gipin --check-config`로 검사하세요."),
         QStringLiteral("# 실제로 적용되는 값과 출처 확인: `gipin --show-config`.  기본 파일 다시 보기: `gipin --print-default-config`."),
         QStringLiteral("# 비밀 값(API 키·토큰)은 없습니다."),
     };
     for (const SchemaEntry &e : schema()) {
+        if (e.comment.isEmpty()) {
+            continue;
+        }
         lines << QString();
         for (const QString &c : e.comment) {
             lines << QStringLiteral("# ") + c;
@@ -534,31 +574,103 @@ bool writeDefaultConfigIfMissing(const QString &path, bool *created, QString *er
     return true;
 }
 
-std::optional<QString> validateMacHotkey(const QString &value) {
-    static const QSet<QString> modifiers = {
-        QStringLiteral("cmd"), QStringLiteral("command"), QStringLiteral("shift"),
-        QStringLiteral("option"), QStringLiteral("opt"), QStringLiteral("alt"),
-        QStringLiteral("ctrl"), QStringLiteral("control"),
-    };
-    static const QRegularExpression keyRe(QStringLiteral("^([a-z0-9]|f([1-9]|1[0-2]))$"));
-    const QStringList parts = value.split(QLatin1Char('+'));
-    int modCount = 0;
-    int keyCount = 0;
-    for (const QString &rawPart : parts) {
-        const QString part = rawPart.trimmed().toLower();
-        if (modifiers.contains(part)) {
-            ++modCount;
-        } else if (keyRe.match(part).hasMatch()) {
-            ++keyCount;
-        } else {
-            return QStringLiteral("'%1'은(는) 알 수 없는 키입니다. 수식키 Cmd/Shift/Option/Ctrl + 키 A-Z·0-9·F1-F12 형식으로 씁니다")
-                .arg(rawPart.trimmed());
-        }
-    }
-    if (keyCount != 1 || modCount < 1) {
-        return QStringLiteral("수식키 하나 이상과 키 정확히 하나가 필요합니다 (예: \"Cmd+Shift+4\")");
+std::optional<QString> validateHotkey(const QString &value) {
+    if (!parseHotkey(value)) {
+        return QStringLiteral("'%1'은(는) 단축키가 아닙니다. 수식키 Cmd/Ctrl/Alt/Shift 하나 이상 + 키 A-Z·0-9·F1-F12 형식으로 씁니다")
+            .arg(value);
     }
     return std::nullopt;
+}
+
+QString effectiveHotkey(const Config &config) {
+    if (config.hotkey.compare(QLatin1String("none"), Qt::CaseInsensitive) == 0) {
+        return QStringLiteral("none");
+    }
+    if (!config.hotkey.isEmpty()) {
+        return config.hotkey;
+    }
+#if defined(Q_OS_MACOS)
+    if (!config.macHotkey.isEmpty()) {
+        return config.macHotkey;
+    }
+#endif
+    return defaultHotkeyText();
+}
+
+QString updateConfigText(const QString &text, const QList<ConfigUpdate> &updates) {
+    QStringList lines = text.split(QLatin1Char('\n'));
+    for (const ConfigUpdate &update : updates) {
+        const QRegularExpression keyLine(
+            QStringLiteral("^\\s*%1\\s*=").arg(QRegularExpression::escape(update.key)));
+        const QString replacement = update.key + QStringLiteral(" = ") + update.literal;
+        bool found = false;
+        for (QString &line : lines) {
+            const auto match = keyLine.match(line);
+            if (!match.hasMatch()) {
+                continue;
+            }
+            // 따옴표 밖의 첫 '#'부터는 사용자가 단 주석이다.
+            QChar quote;
+            QString comment;
+            for (qsizetype i = match.capturedLength(); i < line.size(); ++i) {
+                const QChar ch = line[i];
+                if (!quote.isNull()) {
+                    if (ch == u'\\' && quote == u'"') {
+                        ++i;
+                    } else if (ch == quote) {
+                        quote = QChar();
+                    }
+                } else if (ch == u'"' || ch == u'\'') {
+                    quote = ch;
+                } else if (ch == u'#') {
+                    comment = QStringLiteral("  ") + line.mid(i).trimmed();
+                    break;
+                }
+            }
+            line = replacement + comment;
+            found = true;
+            break;
+        }
+        if (found) {
+            continue;
+        }
+        while (!lines.isEmpty() && lines.constLast().trimmed().isEmpty()) {
+            lines.removeLast();
+        }
+        lines << QString();
+        for (const SchemaEntry &e : schema()) {
+            if (update.key == QLatin1String(e.key)) {
+                for (const QString &c : e.comment) {
+                    lines << QStringLiteral("# ") + c;
+                }
+            }
+        }
+        lines << replacement << QString();
+    }
+    return lines.join(QLatin1Char('\n'));
+}
+
+bool saveConfigValues(const QString &path, const QList<ConfigUpdate> &updates, QString *error) {
+    if (!writeDefaultConfigIfMissing(path, nullptr, error)) {
+        return false;
+    }
+    QFile in(path);
+    if (!in.open(QIODevice::ReadOnly)) {
+        if (error) {
+            *error = in.errorString();
+        }
+        return false;
+    }
+    const QString text = QString::fromUtf8(in.readAll());
+    in.close();
+    QSaveFile out(path);
+    if (!out.open(QIODevice::WriteOnly) || out.write(updateConfigText(text, updates).toUtf8()) < 0 || !out.commit()) {
+        if (error) {
+            *error = out.errorString();
+        }
+        return false;
+    }
+    return true;
 }
 
 ResolvedValue resolveScreenshotsDir(const std::optional<QString> &cliValue, const Config &config) {
@@ -682,7 +794,14 @@ std::optional<int> runConfigCommand(const QStringList &arguments) {
                .arg(c.autoCopy ? QStringLiteral("true") : QStringLiteral("false"), src("auto_copy"));
     out += QStringLiteral("auto_save = %1  # %2\n")
                .arg(c.autoSave ? QStringLiteral("true") : QStringLiteral("false"), src("auto_save"));
-    out += QStringLiteral("mac_hotkey = %1  # %2\n").arg(tomlQuote(c.macHotkey), src("mac_hotkey"));
+    QString hotkeySource = src("hotkey");
+#if defined(Q_OS_MACOS)
+    if (c.hotkey.isEmpty() && !c.macHotkey.isEmpty()) {
+        hotkeySource = src("mac_hotkey");
+    }
+#endif
+    out += QStringLiteral("hotkey = %1  # %2\n").arg(tomlQuote(effectiveHotkey(c)), hotkeySource);
+    out += QStringLiteral("fade_after_seconds = %1  # %2\n").arg(QString::number(c.fadeAfterSeconds, 'f', 1), src("fade_after_seconds"));
     writeOut(out);
     return 0;
 }

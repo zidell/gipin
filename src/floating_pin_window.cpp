@@ -497,9 +497,9 @@ void FloatingPinWindow::showEvent(QShowEvent *event) {
 #if defined(Q_OS_MACOS)
     configureMacFloatingWindow(this);
 #endif
-    if (!kept_ && !holdTimer_.isActive() && fade_.state() == QAbstractAnimation::Stopped) {
+    if (fadeDelayMs_ > 0 && !kept_ && !holdTimer_.isActive() && fade_.state() == QAbstractAnimation::Stopped) {
         initialGeometry_ = geometry();
-        holdTimer_.start(2000);
+        holdTimer_.start(fadeDelayMs_);
     }
 #if defined(GIPIN_HAVE_DBUS)
     if (!baselineRequested_ && QGuiApplication::platformName().startsWith(QStringLiteral("wayland"))) {
