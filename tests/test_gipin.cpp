@@ -434,6 +434,40 @@ private slots:
         QVERIFY(r.setKeys.isEmpty());
     }
 
+    void appIconIsAlwaysAvailable() {
+        QVERIFY(!QIcon(QStringLiteral(":/gipin.png")).pixmap(32, 32).isNull());
+        QVERIFY(!gipin::loadAppIcon().isNull());
+    }
+
+    void hotkeyRoundTrip() {
+        const auto parsed = gipin::parseHotkey(QStringLiteral("ctrl + shift + 4"));
+        QVERIFY(parsed.has_value());
+        QCOMPARE(gipin::formatHotkey(*parsed), QStringLiteral("Ctrl+Shift+4"));
+        const auto back = gipin::hotkeyFromSequence(gipin::sequenceFromHotkey(*parsed));
+        QVERIFY(back.has_value());
+        QCOMPARE(gipin::formatHotkey(*back), QStringLiteral("Ctrl+Shift+4"));
+        // Shift+4가 기호($)로 들어와도 같은 단축키다.
+        const auto symbol = gipin::hotkeyFromSequence(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_Dollar));
+        QVERIFY(symbol.has_value());
+        QCOMPARE(symbol->key, int(Qt::Key_4));
+        QCOMPARE(gipin::effectiveHotkey(gipin::Config{}), gipin::defaultHotkeyText());
+    }
+
+    void updateKeepsCommentsAndAppendsMissingKeys() {
+        const QString before = QStringLiteral(
+            "# 내 메모\nauto_save = true  # 저장 # 메모\nscreenshots_dir = 'a#b'\n");
+        const QString after = gipin::updateConfigText(
+            before, {{QStringLiteral("auto_save"), QStringLiteral("false")},
+                     {QStringLiteral("screenshots_dir"), gipin::tomlQuote(QStringLiteral("C:\\shots"))},
+                     {QStringLiteral("fade_after_seconds"), QStringLiteral("0.0")}});
+        QVERIFY(after.startsWith(QStringLiteral("# 내 메모\nauto_save = false  # 저장 # 메모\n")));
+        const auto loaded = gipin::parseConfigText(after);
+        QVERIFY(loaded.issues.isEmpty());
+        QCOMPARE(loaded.config.autoSave, false);
+        QCOMPARE(loaded.config.screenshotsDir, QStringLiteral("C:\\shots"));
+        QCOMPARE(loaded.config.fadeAfterSeconds, 0.0);
+    }
+
     void validateHotkeyGrammar() {
         QVERIFY(!gipin::validateHotkey(QStringLiteral("Cmd+Shift+4")).has_value());
         QVERIFY(!gipin::validateHotkey(QStringLiteral("ctrl+alt+z")).has_value());
