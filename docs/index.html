@@ -76,6 +76,14 @@ figure { margin:1em 0 }
 <li>트레이·메뉴바에 상주하며 전역 단축키, 저장 폴더, 로그인 시 실행을 설정 창에서 바꿉니다. macOS는 앱을 실행하면 되고, Windows·Linux는 <code>gipin --tray</code>로 실행합니다.</li>
 <li>투명도 조절, 확대·축소, 원본 크기 복원을 지원합니다.</li>
 </ul>
+<h2>대기 메모리</h2>
+<p>트레이·메뉴바에서 단축키를 기다리는 동안의 실측값입니다. 핀과 캡처 화면은 별도 프로세스라 닫으면 메모리가 모두 반환됩니다.</p>
+<table>
+<tr><td>Windows 11 x64</td><td>약 3MB (전용 작업 집합, 공유 포함 작업 집합 26MB)</td></tr>
+<tr><td>Linux KDE Wayland</td><td>약 11MB (PSS)</td></tr>
+<tr><td>macOS Apple Silicon</td><td>약 16MB (physical footprint)</td></tr>
+</table>
+<p>2026년 12월 30일, 실행 30초 뒤 측정. 운영체제마다 재는 기준이 달라 서로 직접 비교할 수 없습니다.</p>
 <h2>다운로드</h2>
 <ul>
 <li><a href="https://github.com/zidell/gipin/releases/latest/download/gipin-windows-x64.zip">Windows x64 (ZIP)</a></li>
