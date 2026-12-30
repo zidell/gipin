@@ -19,11 +19,22 @@
 #include <QTextStream>
 #include <QTimer>
 
+#if defined(Q_OS_WIN)
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#endif
+
 namespace gipin {
 
 namespace {
 
 void startCapture() {
+#if defined(Q_OS_WIN)
+    // 단축키를 받은 트레이의 전경 권한을 캡처 프로세스에 넘긴다.
+    AllowSetForegroundWindow(ASFW_ANY);
+#endif
     QProcess::startDetached(QCoreApplication::applicationFilePath(), {QStringLiteral("--capture")});
 }
 
