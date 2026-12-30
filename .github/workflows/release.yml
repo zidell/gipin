@@ -2,7 +2,7 @@ name: CI and release
 on:
   push:
     branches: [main]
-    paths-ignore: ['**.md', 'docs/index.html', 'docs/logo.svg', 'docs/.nojekyll']
+    paths-ignore: ['**.md', 'install.sh', 'install.ps1', 'docs/index.html', 'docs/logo.svg', 'docs/.nojekyll']
   pull_request:
   workflow_dispatch:
 

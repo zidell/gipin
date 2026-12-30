@@ -54,7 +54,11 @@ ctest --test-dir build-rel --output-on-failure
 
 결과 번들은 `build-rel/Gipin.app`이며 `/Applications/Gipin.app`에 설치해 사용합니다. 앱을 실행하면 메뉴바에 상주하고 `Cmd+Shift+4`로 캡처합니다.
 
+소스에서 바로 설치하려면 `./install.sh`를 실행합니다(Developer ID 인증서 필요).
+
 ### Windows (MSVC + Qt 6)
+
+소스에서 바로 설치하려면 `powershell -ExecutionPolicy Bypass -File install.ps1`을 실행합니다.
 
 ```powershell
 cmake -S . -B build-win-release -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="<Qt6 경로>"
