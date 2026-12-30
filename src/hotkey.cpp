@@ -14,7 +14,7 @@
 
 // 시스템 단축키(스크린샷 등)는 Carbon 등록보다 우선한다. 공개 API가 없어 CoreGraphics의 비공개 함수를 쓴다.
 extern "C" {
-int CGSGetSymbolicHotKeyValue(int hotKey, unichar *equivalent, unichar *keyCode, int *modifiers);
+int CGSGetSymbolicHotKeyValue(int hotKey, UniChar *equivalent, UniChar *keyCode, int *modifiers);
 bool CGSIsSymbolicHotKeyEnabled(int hotKey);
 int CGSSetSymbolicHotKeyEnabled(int hotKey, bool enabled);
 }
@@ -266,8 +266,8 @@ bool GlobalHotkey::registerHotkey(const Hotkey &hotkey, QString *error, QString 
     // NSEvent 수식키 비트: Shift 17, Control 18, Option 19, Command 20.
     const int flags = (hotkey.shift << 17) | (hotkey.control << 18) | (hotkey.alt << 19) | (hotkey.command << 20);
     for (int symbolic = 0; symbolic < 256; ++symbolic) {
-        unichar equivalent = 0;
-        unichar code = 0;
+        UniChar equivalent = 0;
+        UniChar code = 0;
         int modifiers = 0;
         if (CGSGetSymbolicHotKeyValue(symbolic, &equivalent, &code, &modifiers) == 0 && code == macKeyCode(hotkey.key) &&
             (modifiers & 0x1E0000) == flags && CGSIsSymbolicHotKeyEnabled(symbolic)) {
