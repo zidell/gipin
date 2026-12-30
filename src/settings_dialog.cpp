@@ -8,7 +8,9 @@
 #include <QDialogButtonBox>
 #include <QDir>
 #include <QDoubleSpinBox>
+#include <QFile>
 #include <QFileDialog>
+#include <QFileInfo>
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QKeySequenceEdit>
@@ -18,6 +20,14 @@
 #include <QPushButton>
 
 namespace gipin {
+
+namespace {
+
+QString savedMarker(const QString &configPath) {
+    return QFileInfo(configPath).absolutePath() + QStringLiteral("/.settings-saved");
+}
+
+}  // namespace
 
 SettingsDialog::SettingsDialog(const QString &configPath, QWidget *parent)
     : QDialog(parent), configPath_(configPath), loaded_(loadConfigFile(configPath).config) {
@@ -85,7 +95,8 @@ SettingsDialog::SettingsDialog(const QString &configPath, QWidget *parent)
 
     autostartWas_ = autostartEnabled();
     autostart_ = new QCheckBox(QStringLiteral("로그인할 때 자동 실행"), this);
-    autostart_->setChecked(autostartWas_);
+    // 처음 설정할 때는 켜 둔다. 그래야 재부팅 뒤에도 단축키가 동작한다.
+    autostart_->setChecked(autostartWas_ || !QFileInfo::exists(savedMarker(configPath_)));
     form->addRow(QString(), autostart_);
 
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel, this);
@@ -141,6 +152,10 @@ void SettingsDialog::accept() {
     if (autostart_->isChecked() != autostartWas_ && !setAutostartEnabled(autostart_->isChecked(), &error)) {
         QMessageBox::warning(this, windowTitle(), QStringLiteral("자동 실행 설정에 실패했습니다: %1").arg(error));
         return;
+    }
+    QFile marker(savedMarker(configPath_));
+    if (!marker.open(QIODevice::WriteOnly)) {
+        qWarning("gipin: 설정 저장 표시를 만들지 못했습니다");
     }
     QDialog::accept();
 }

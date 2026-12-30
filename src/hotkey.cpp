@@ -1,6 +1,5 @@
 #include "hotkey.hpp"
 
-#include <QAbstractNativeEventFilter>
 #include <QCoreApplication>
 #include <QStringList>
 
@@ -11,6 +10,14 @@
 #include <windows.h>
 #elif defined(Q_OS_MACOS)
 #include <Carbon/Carbon.h>
+#include <QList>
+
+// 시스템 단축키(스크린샷 등)는 Carbon 등록보다 우선한다. 공개 API가 없어 CoreGraphics의 비공개 함수를 쓴다.
+extern "C" {
+int CGSGetSymbolicHotKeyValue(int hotKey, unichar *equivalent, unichar *keyCode, int *modifiers);
+bool CGSIsSymbolicHotKeyEnabled(int hotKey);
+int CGSSetSymbolicHotKeyEnabled(int hotKey, bool enabled);
+}
 #else
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
@@ -145,47 +152,70 @@ QKeySequence sequenceFromHotkey(const Hotkey &hotkey) {
 
 #if defined(Q_OS_WIN)
 
-struct GlobalHotkey::Impl : QAbstractNativeEventFilter {
+struct GlobalHotkey::Impl {
+    static inline Impl *active = nullptr;
     GlobalHotkey *owner = nullptr;
-    bool registered = false;
-    static constexpr int kId = 0x4750;
+    HHOOK hook = nullptr;
+    Hotkey wanted;
+    DWORD vk = 0;
+    bool down = false;
 
-    bool nativeEventFilter(const QByteArray &, void *message, qintptr *) override {
-        const MSG *msg = static_cast<const MSG *>(message);
-        if (msg->message == WM_HOTKEY && msg->wParam == kId) {
-            emit owner->activated();
-            return true;
+    static bool pressed(int key) { return (GetAsyncKeyState(key) & 0x8000) != 0; }
+
+    // RegisterHotKey보다 먼저 받으므로 다른 프로그램이 같은 키를 등록해도 Gipin이 처리한다.
+    static LRESULT CALLBACK proc(int code, WPARAM wParam, LPARAM lParam) {
+        Impl *self = active;
+        if (code == HC_ACTION && self) {
+            const auto *key = reinterpret_cast<const KBDLLHOOKSTRUCT *>(lParam);
+            const bool keyDown = wParam == WM_KEYDOWN || wParam == WM_SYSKEYDOWN;
+            if (key->vkCode == self->vk) {
+                if (!keyDown && self->down) {
+                    self->down = false;
+                    return 1;
+                }
+                const Hotkey &h = self->wanted;
+                if (keyDown && h.control == pressed(VK_CONTROL) && h.alt == pressed(VK_MENU) &&
+                    h.shift == pressed(VK_SHIFT) && h.command == (pressed(VK_LWIN) || pressed(VK_RWIN))) {
+                    if (!self->down) {
+                        self->down = true;
+                        if (h.command) {
+                            // Win 키를 떼어도 시작 메뉴가 열리지 않게 빈 키를 끼운다.
+                            keybd_event(0xE8, 0, 0, 0);
+                            keybd_event(0xE8, 0, KEYEVENTF_KEYUP, 0);
+                        }
+                        QMetaObject::invokeMethod(self->owner, &GlobalHotkey::activated, Qt::QueuedConnection);
+                    }
+                    return 1;
+                }
+            }
         }
-        return false;
+        return CallNextHookEx(nullptr, code, wParam, lParam);
     }
 };
 
 GlobalHotkey::GlobalHotkey(QObject *parent) : QObject(parent), impl_(new Impl) {
     impl_->owner = this;
-    QCoreApplication::instance()->installNativeEventFilter(impl_);
 }
 
-bool GlobalHotkey::registerHotkey(const Hotkey &hotkey, QString *error) {
+bool GlobalHotkey::registerHotkey(const Hotkey &hotkey, QString *error, QString *) {
     unregisterHotkey();
-    UINT mods = MOD_NOREPEAT;
-    if (hotkey.command) mods |= MOD_WIN;
-    if (hotkey.control) mods |= MOD_CONTROL;
-    if (hotkey.alt) mods |= MOD_ALT;
-    if (hotkey.shift) mods |= MOD_SHIFT;
+    impl_->wanted = hotkey;
     // A-Z·0-9의 가상 키 코드는 Qt::Key와 같다.
-    const UINT vk = hotkey.key >= Qt::Key_F1 ? VK_F1 + (hotkey.key - Qt::Key_F1) : static_cast<UINT>(hotkey.key);
-    impl_->registered = RegisterHotKey(nullptr, Impl::kId, mods, vk) != 0;
-    if (!impl_->registered && error) {
-        *error = QStringLiteral("다른 프로그램이 이미 쓰는 단축키입니다");
+    impl_->vk = hotkey.key >= Qt::Key_F1 ? VK_F1 + (hotkey.key - Qt::Key_F1) : static_cast<DWORD>(hotkey.key);
+    Impl::active = impl_;
+    impl_->hook = SetWindowsHookExW(WH_KEYBOARD_LL, &Impl::proc, GetModuleHandleW(nullptr), 0);
+    if (!impl_->hook && error) {
+        *error = QStringLiteral("키보드 훅을 설치할 수 없습니다 (%1)").arg(GetLastError());
     }
-    return impl_->registered;
+    return impl_->hook != nullptr;
 }
 
 void GlobalHotkey::unregisterHotkey() {
-    if (impl_->registered) {
-        UnregisterHotKey(nullptr, Impl::kId);
-        impl_->registered = false;
+    if (impl_->hook) {
+        UnhookWindowsHookEx(impl_->hook);
+        impl_->hook = nullptr;
     }
+    impl_->down = false;
 }
 
 void GlobalHotkey::onShortcutPressed(const QString &, const QString &, qlonglong) {}
@@ -195,6 +225,7 @@ void GlobalHotkey::onShortcutPressed(const QString &, const QString &, qlonglong
 struct GlobalHotkey::Impl {
     EventHandlerRef handler = nullptr;
     EventHotKeyRef ref = nullptr;
+    QList<int> disabled;  // 등록해 둔 동안 끈 시스템 단축키
 
     static OSStatus handle(EventHandlerCallRef, EventRef, void *data) {
         emit static_cast<GlobalHotkey *>(data)->activated();
@@ -225,13 +256,28 @@ GlobalHotkey::GlobalHotkey(QObject *parent) : QObject(parent), impl_(new Impl) {
     InstallApplicationEventHandler(&Impl::handle, 1, &type, this, &impl_->handler);
 }
 
-bool GlobalHotkey::registerHotkey(const Hotkey &hotkey, QString *error) {
+bool GlobalHotkey::registerHotkey(const Hotkey &hotkey, QString *error, QString *notice) {
     unregisterHotkey();
     UInt32 mods = 0;
     if (hotkey.command) mods |= cmdKey;
     if (hotkey.control) mods |= controlKey;
     if (hotkey.alt) mods |= optionKey;
     if (hotkey.shift) mods |= shiftKey;
+    // NSEvent 수식키 비트: Shift 17, Control 18, Option 19, Command 20.
+    const int flags = (hotkey.shift << 17) | (hotkey.control << 18) | (hotkey.alt << 19) | (hotkey.command << 20);
+    for (int symbolic = 0; symbolic < 256; ++symbolic) {
+        unichar equivalent = 0;
+        unichar code = 0;
+        int modifiers = 0;
+        if (CGSGetSymbolicHotKeyValue(symbolic, &equivalent, &code, &modifiers) == 0 && code == macKeyCode(hotkey.key) &&
+            (modifiers & 0x1E0000) == flags && CGSIsSymbolicHotKeyEnabled(symbolic)) {
+            CGSSetSymbolicHotKeyEnabled(symbolic, false);
+            impl_->disabled << symbolic;
+        }
+    }
+    if (!impl_->disabled.isEmpty() && notice) {
+        *notice = QStringLiteral("겹치는 macOS 단축키는 Gipin이 실행 중인 동안 꺼 둡니다");
+    }
     const EventHotKeyID id{'GIPN', 1};
     const OSStatus status =
         RegisterEventHotKey(macKeyCode(hotkey.key), mods, id, GetApplicationEventTarget(), 0, &impl_->ref);
@@ -250,6 +296,10 @@ void GlobalHotkey::unregisterHotkey() {
         UnregisterEventHotKey(impl_->ref);
         impl_->ref = nullptr;
     }
+    for (const int symbolic : std::as_const(impl_->disabled)) {
+        CGSSetSymbolicHotKeyEnabled(symbolic, true);
+    }
+    impl_->disabled.clear();
 }
 
 void GlobalHotkey::onShortcutPressed(const QString &, const QString &, qlonglong) {}
@@ -276,6 +326,8 @@ QDBusMessage accelCall(const QString &method, const QVariantList &args) {
 
 struct GlobalHotkey::Impl {
     bool registered = false;
+    // 키를 넘겨받기 전의 소유 동작과 그 연결
+    QList<std::pair<QStringList, QList<int>>> taken;
 };
 
 GlobalHotkey::GlobalHotkey(QObject *parent) : QObject(parent), impl_(new Impl) {
@@ -286,7 +338,7 @@ GlobalHotkey::GlobalHotkey(QObject *parent) : QObject(parent), impl_(new Impl) {
                                           SLOT(onShortcutPressed(QString, QString, qlonglong)));
 }
 
-bool GlobalHotkey::registerHotkey(const Hotkey &hotkey, QString *error) {
+bool GlobalHotkey::registerHotkey(const Hotkey &hotkey, QString *error, QString *notice) {
     unregisterHotkey();
     const auto fail = [error](const QString &message) {
         if (error) {
@@ -308,12 +360,27 @@ bool GlobalHotkey::registerHotkey(const Hotkey &hotkey, QString *error) {
         keys << sequenceFromHotkey(symbol)[0].toCombined();
     }
 
-    // setShortcut은 남이 쓰는 키도 저장하므로 먼저 소유자를 확인한다.
+    // 다른 동작이 쓰는 키는 그 연결에서 빼고 가져온다. 시스템 설정의 단축키 화면과 같은 호출이다.
+    QStringList takenFrom;
     for (const int key : keys) {
         const QStringList owner = accelCall(QStringLiteral("action"), {key}).arguments().value(0).toStringList();
-        if (owner.size() >= 4 && !owner[0].isEmpty() && owner[0] != u"gipin") {
-            return fail(QStringLiteral("다른 동작(%1: %2)이 이미 쓰는 단축키입니다").arg(owner[2], owner[3]));
+        if (owner.size() < 4 || owner[0].isEmpty() || owner[0] == u"gipin") {
+            continue;
         }
+        const QList<int> before =
+            qdbus_cast<QList<int>>(accelCall(QStringLiteral("shortcut"), {owner}).arguments().value(0));
+        QList<int> after = before;
+        after.removeAll(key);
+        accelCall(QStringLiteral("setForeignShortcut"), {owner, QVariant::fromValue(after)});
+        const QStringList now = accelCall(QStringLiteral("action"), {key}).arguments().value(0).toStringList();
+        if (!now.value(0).isEmpty() && now.value(0) != u"gipin") {
+            return fail(QStringLiteral("%1의 '%2'에서 단축키를 가져오지 못했습니다").arg(owner[2], owner[3]));
+        }
+        impl_->taken.append({owner, before});
+        takenFrom << QStringLiteral("%1의 '%2'").arg(owner[2], owner[3]);
+    }
+    if (!takenFrom.isEmpty() && notice) {
+        *notice = QStringLiteral("%1에 연결돼 있던 키를 Gipin이 가져왔습니다").arg(takenFrom.join(QStringLiteral(", ")));
     }
 
     accelCall(QStringLiteral("doRegister"), {actionId()});
@@ -338,6 +405,10 @@ void GlobalHotkey::unregisterHotkey() {
         accelCall(QStringLiteral("unregister"), {QStringLiteral("gipin"), QStringLiteral("capture")});
         impl_->registered = false;
     }
+    for (const auto &[owner, keys] : std::as_const(impl_->taken)) {
+        accelCall(QStringLiteral("setForeignShortcut"), {owner, QVariant::fromValue(keys)});
+    }
+    impl_->taken.clear();
 }
 
 void GlobalHotkey::onShortcutPressed(const QString &component, const QString &action, qlonglong) {
@@ -351,9 +422,7 @@ void GlobalHotkey::onShortcutPressed(const QString &component, const QString &ac
 GlobalHotkey::~GlobalHotkey() {
     unregisterHotkey();
 #if defined(Q_OS_WIN)
-    if (QCoreApplication::instance()) {
-        QCoreApplication::instance()->removeNativeEventFilter(impl_);
-    }
+    Impl::active = nullptr;
 #elif defined(Q_OS_MACOS)
     if (impl_->handler) {
         RemoveEventHandler(impl_->handler);

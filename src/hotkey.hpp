@@ -26,7 +26,9 @@ QString defaultHotkeyText();
 std::optional<Hotkey> hotkeyFromSequence(const QKeySequence &sequence);
 QKeySequence sequenceFromHotkey(const Hotkey &hotkey);
 
-// 전역 단축키 등록. Linux는 KDE KGlobalAccel, Windows는 RegisterHotKey, macOS는 Carbon.
+// 전역 단축키 등록. 사용자가 고른 키는 Gipin이 우선한다.
+// Linux는 KDE KGlobalAccel에서 기존 소유 동작의 연결을 넘겨받고, Windows는 저수준 키보드 훅,
+// macOS는 Carbon 등록과 함께 겹치는 시스템 단축키를 등록해 둔 동안만 끈다.
 class GlobalHotkey : public QObject {
     Q_OBJECT
 public:
@@ -34,7 +36,8 @@ public:
     ~GlobalHotkey() override;
 
     // 기존 등록을 풀고 새로 등록한다. 실패하면 false와 이유.
-    bool registerHotkey(const Hotkey &hotkey, QString *error);
+    // 다른 동작에서 키를 가져왔으면 notice에 알린다.
+    bool registerHotkey(const Hotkey &hotkey, QString *error, QString *notice = nullptr);
     void unregisterHotkey();
 
 signals:

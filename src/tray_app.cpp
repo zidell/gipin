@@ -54,7 +54,15 @@ int runSettings(QApplication &app) {
     SettingsDialog dialog(path);
     dialog.show();
     forceActivatePlatformWindow(&dialog);
-    QObject::connect(&dialog, &QDialog::finished, &app, &QApplication::quit);
+    QObject::connect(&dialog, &QDialog::finished, &app, [](int result) {
+        QLockFile probe(lockPath());
+        probe.setStaleLockTime(0);
+        if (result == QDialog::Accepted && probe.tryLock()) {
+            probe.unlock();
+            QProcess::startDetached(QCoreApplication::applicationFilePath(), {QStringLiteral("--tray")});
+        }
+        QApplication::quit();
+    });
     return app.exec();
 }
 
@@ -90,13 +98,17 @@ int runTray(QApplication &app) {
         }
         applied = wanted;
         hotkeyError.clear();
+        QString notice;
         const auto parsed = parseHotkey(wanted);
         if (!parsed) {
             hotkey.unregisterHotkey();
-        } else if (!hotkey.registerHotkey(*parsed, &hotkeyError)) {
+        } else if (!hotkey.registerHotkey(*parsed, &hotkeyError, &notice)) {
             hotkeyError = QStringLiteral("%1: %2").arg(wanted, hotkeyError);
             QTextStream(stderr) << "gipin: " << hotkeyError << "\n";
             tray.showMessage(QStringLiteral("Gipin 단축키"), hotkeyError, QSystemTrayIcon::Warning);
+        } else if (!notice.isEmpty()) {
+            QTextStream(stderr) << "gipin: " << notice << "\n";
+            tray.showMessage(QStringLiteral("Gipin 단축키"), notice);
         }
         captureAction->setText(parsed && hotkeyError.isEmpty() ? QStringLiteral("화면 캡처 (%1)").arg(wanted)
                                                               : QStringLiteral("화면 캡처"));
