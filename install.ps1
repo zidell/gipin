@@ -21,9 +21,18 @@ $vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
 Get-Process gipin -ErrorAction SilentlyContinue | Stop-Process -Force
 Start-Sleep 1
 
-$make = "`"$vcvars`" >nul && cmake -S `"$repo`" -B `"$build`" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=`"$qt`" && cmake --build `"$build`""
-cmd /s /c "`"$make`""
-if ($LASTEXITCODE) { exit $LASTEXITCODE }
+# A batch file avoids nested quoting between PowerShell and cmd.
+$batch = Join-Path $env:TEMP 'gipin-build.cmd'
+@(
+    '@echo off'
+    "call `"$vcvars`" >nul"
+    "cmake -S `"$repo`" -B `"$build`" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=`"$qt`" || exit /b 1"
+    "cmake --build `"$build`" || exit /b 1"
+) | Set-Content -Encoding Default $batch
+& $batch
+$code = $LASTEXITCODE
+Remove-Item $batch
+if ($code) { exit $code }
 
 $exe = Join-Path $build 'gipin.exe'
 & (Join-Path $qt 'bin\windeployqt.exe') --release --no-translations $exe | Out-Null
