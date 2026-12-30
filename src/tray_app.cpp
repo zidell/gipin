@@ -70,8 +70,8 @@ int runTray(QApplication &app) {
     QLockFile lock(lockPath());
     lock.setStaleLockTime(0);
     if (!lock.tryLock()) {
-        // 이미 상주 중이면 설정 창을 연다.
-        return runSettings(app);
+        // 이미 상주 중이다. 자동 실행(--tray)은 조용히 끝내고, 앱을 직접 실행한 경우에만 설정 창을 연다.
+        return app.arguments().size() > 1 ? 0 : runSettings(app);
     }
 
     app.setQuitOnLastWindowClosed(false);
