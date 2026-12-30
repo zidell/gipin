@@ -1,0 +1,5 @@
+<RCC>
+  <qresource prefix="/">
+    <file alias="gipin.png">gipin.png</file>
+  </qresource>
+</RCC>

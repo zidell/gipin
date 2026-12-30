@@ -6,6 +6,8 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 set(CMAKE_AUTOMOC ON)
+# 트레이 아이콘은 실행 파일에 넣는다(배포본에는 테마 아이콘이 없다).
+set(CMAKE_AUTORCC ON)
 
 find_package(Qt6 REQUIRED COMPONENTS Widgets Test)
 if(UNIX AND NOT APPLE)
@@ -61,17 +63,17 @@ if(APPLE)
     set(GIPIN_MAC_ICON "${CMAKE_CURRENT_SOURCE_DIR}/icons/Gipin.icns")
     set_source_files_properties(${GIPIN_MAC_ICON} ${GIPIN_README} PROPERTIES MACOSX_PACKAGE_LOCATION "Resources")
 
-    add_executable(gipin MACOSX_BUNDLE src/main.cpp ${GIPIN_MAC_ICON} ${GIPIN_README})
+    add_executable(gipin MACOSX_BUNDLE src/main.cpp icons/gipin.qrc ${GIPIN_MAC_ICON} ${GIPIN_README})
     set_target_properties(gipin PROPERTIES
         OUTPUT_NAME Gipin
         MACOSX_BUNDLE_INFO_PLIST ${CMAKE_CURRENT_SOURCE_DIR}/cmake/Info.plist.in
     )
     target_link_libraries(gipin PRIVATE gipin_lib)
 elseif(WIN32)
-    add_executable(gipin WIN32 src/main.cpp cmake/gipin.rc)
+    add_executable(gipin WIN32 src/main.cpp icons/gipin.qrc cmake/gipin.rc)
     target_link_libraries(gipin PRIVATE gipin_lib)
 else()
-    add_executable(gipin src/main.cpp)
+    add_executable(gipin src/main.cpp icons/gipin.qrc)
     target_link_libraries(gipin PRIVATE gipin_lib)
     include(GNUInstallDirs)
     install(TARGETS gipin RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
@@ -86,7 +88,7 @@ if(NOT APPLE)
 endif()
 
 enable_testing()
-add_executable(test_gipin tests/test_gipin.cpp)
+add_executable(test_gipin tests/test_gipin.cpp icons/gipin.qrc)
 target_link_libraries(test_gipin PRIVATE gipin_lib Qt6::Test)
 add_test(NAME test_gipin COMMAND test_gipin)
 set_tests_properties(test_gipin PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")

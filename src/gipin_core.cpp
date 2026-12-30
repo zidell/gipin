@@ -733,7 +733,7 @@ QIcon loadAppIcon() {
             return QIcon(candidate);
         }
     }
-    return QIcon::fromTheme(QString::fromLatin1(kAppId));
+    return QIcon::fromTheme(QString::fromLatin1(kAppId), QIcon(QStringLiteral(":/gipin.png")));
 }
 
 void forceActivatePlatformWindow(QWidget *widget) {
