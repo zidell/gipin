@@ -178,11 +178,10 @@ struct GlobalHotkey::Impl {
                     h.shift == pressed(VK_SHIFT) && h.command == (pressed(VK_LWIN) || pressed(VK_RWIN))) {
                     if (!self->down) {
                         self->down = true;
-                        if (h.command) {
-                            // Win 키를 떼어도 시작 메뉴가 열리지 않게 빈 키를 끼운다.
-                            keybd_event(0xE8, 0, 0, 0);
-                            keybd_event(0xE8, 0, KEYEVENTF_KEYUP, 0);
-                        }
+                        // 빈 키를 입력해 이 프로세스가 전경 권한을 얻게 하고(캡처 창의 키보드 포커스),
+                        // Win 조합을 떼어도 시작 메뉴가 열리지 않게 한다.
+                        keybd_event(0xE8, 0, 0, 0);
+                        keybd_event(0xE8, 0, KEYEVENTF_KEYUP, 0);
                         QMetaObject::invokeMethod(self->owner, &GlobalHotkey::activated, Qt::QueuedConnection);
                     }
                     return 1;
