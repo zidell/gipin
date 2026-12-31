@@ -78,7 +78,8 @@ private:
     void updateHoverCursor(const QPoint &pos);
     bool beginMoveOrResize(const QPoint &pos, const QPointF &globalPos);
     void keepPin();
-    // 처음 위치·크기 그대로일 때만 next를 실행하고, 옮기거나 크기를 바꿨으면 핀을 유지한다.
+    void checkPinGeometry(const QRect &current);
+    // 초기 배치 대비 이동·크기 변화가 5% 미만일 때만 next를 실행한다.
     void ifUntouched(std::function<void()> next);
 
     QPixmap pixmap_;
@@ -111,9 +112,9 @@ private:
     bool kept_ = false;
     int fadeDelayMs_ = 2000;
     std::optional<QRect> initialGeometry_;
+    bool placing_ = false;
 #if defined(GIPIN_HAVE_DBUS)
-    bool baselineRequested_ = false;
-    QString baselineGeometry_;  // KWin이 알려준 처음 위치·크기
+    QRect baselineGeometry_;
 #endif
 };
 

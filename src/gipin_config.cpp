@@ -173,7 +173,7 @@ const QList<SchemaEntry> &schema() {
             {
                 QStringLiteral("핀을 띄운 뒤 서서히 사라지기 시작할 때까지의 시간(초).  예: \"핀이 사라지지 않게 해줘\" → 0"),
                 QStringLiteral("타입: 실수. 허용 범위: 0..3600 (0 = 사라지지 않음). 기본값: 2.0."),
-                QStringLiteral("그 전에 위치나 크기를 바꾼 핀은 직접 닫을 때까지 남습니다."),
+                QStringLiteral("핀의 너비나 높이를 기준으로 5% 이상 옮기거나 크기를 바꾸면 직접 닫을 때까지 남습니다."),
             },
             [](const ParsedValue &v, Config &c) -> std::optional<QString> {
                 if (auto err = expectType(v, ValueType::Float)) {

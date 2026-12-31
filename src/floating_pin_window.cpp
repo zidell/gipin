@@ -37,6 +37,29 @@ namespace gipin {
 
 namespace {
 constexpr int shadowExtent = 48;
+
+// Compare each axis against the visible pin, excluding the transparent shadow.
+bool changedEnough(const QRect &base, const QRect &current) {
+    const auto significant = [](int delta, int extent) {
+        return 20LL * std::abs(delta) >= std::max(1, extent - 2 * shadowExtent);
+    };
+    return significant(current.x() - base.x(), base.width()) ||
+           significant(current.y() - base.y(), base.height()) ||
+           significant(current.width() - base.width(), base.width()) ||
+           significant(current.height() - base.height(), base.height());
+}
+
+#if defined(GIPIN_HAVE_DBUS)
+QRect kwinRect(const QString &geometry) {
+    const auto parts = geometry.split(',');
+    if (parts.size() != 4) {
+        return {};
+    }
+    return QRect(qRound(parts[0].toDouble()), qRound(parts[1].toDouble()),
+                 qRound(parts[2].toDouble()), qRound(parts[3].toDouble()));
+}
+#endif
+
 constexpr int shadowLayers = 32;
 constexpr QSize shadowPadding(2 * shadowExtent, 2 * shadowExtent);
 
@@ -371,9 +394,10 @@ void FloatingPinWindow::snapWindowToImageAspect() {
         syncZoomScaleFromSize();
         return;
     }
+    const bool initialSnap = initialGeometry_ && size() == initialGeometry_->size();
     snapping_ = true;
     resize(snapped);
-    if (initialGeometry_) {
+    if (initialSnap && initialGeometry_) {
         initialGeometry_->setSize(size());
     }
     syncZoomScaleFromSize();
@@ -385,9 +409,7 @@ void FloatingPinWindow::resetOriginalSize() {
     const QSize avail = scr ? scr->availableGeometry().size() : QSize(1920, 1080);
     snapping_ = true;
     const QSize original = computeInitialWindowSize(logicalImageSize_, avail) + shadowPadding;
-    if (original != size()) {
-        keepPin();
-    }
+    checkPinGeometry(QRect(geometry().topLeft(), original));
     resize(original);
     syncZoomScaleFromSize();
     snapping_ = false;
@@ -421,7 +443,7 @@ void FloatingPinWindow::scaleBy(double factor) {
         return;
     }
     snapping_ = true;
-    keepPin();
+    checkPinGeometry(QRect(geometry().topLeft(), QSize(targetW, targetH) + shadowPadding));
     resize(QSize(targetW, targetH) + shadowPadding);
     snapping_ = false;
 }
@@ -500,16 +522,17 @@ void FloatingPinWindow::showEvent(QShowEvent *event) {
     if (fadeDelayMs_ > 0 && !kept_ && !holdTimer_.isActive() && fade_.state() == QAbstractAnimation::Stopped) {
         initialGeometry_ = geometry();
         holdTimer_.start(fadeDelayMs_);
-    }
+        if (QGuiApplication::platformName().startsWith(QStringLiteral("wayland"))) {
+            // KWin may reapply the title geometry after the first aspect snap.
+            placing_ = true;
+            QTimer::singleShot(500, this, [this]() {
+                placing_ = false;
 #if defined(GIPIN_HAVE_DBUS)
-    if (!baselineRequested_ && QGuiApplication::platformName().startsWith(QStringLiteral("wayland"))) {
-        baselineRequested_ = true;
-        // 처음 배치(제목 기반 KWin 배치)가 끝난 뒤의 위치·크기를 기준으로 삼는다.
-        QTimer::singleShot(500, this, [this]() {
-            queryPinGeometry(this, [this](const QString &geometry) { baselineGeometry_ = geometry; });
-        });
-    }
+                queryPinGeometry(this, [this](const QString &geometry) { baselineGeometry_ = kwinRect(geometry); });
 #endif
+            });
+        }
+    }
 }
 
 void FloatingPinWindow::ifUntouched(std::function<void()> next) {
@@ -520,7 +543,8 @@ void FloatingPinWindow::ifUntouched(std::function<void()> next) {
             if (kept_) {
                 return;
             }
-            if (!geometry.isEmpty() && geometry != baselineGeometry_) {
+            const QRect current = kwinRect(geometry);
+            if (current.isValid() && changedEnough(baselineGeometry_, current)) {
                 keepPin();
             } else {
                 next();
@@ -544,6 +568,13 @@ void FloatingPinWindow::keepPin() {
     setWindowOpacity(1.0);
 }
 
+void FloatingPinWindow::checkPinGeometry(const QRect &current) {
+    placing_ = false;
+    if (initialGeometry_ && changedEnough(*initialGeometry_, current)) {
+        keepPin();
+    }
+}
+
 void FloatingPinWindow::moveEvent(QMoveEvent *event) {
     QWidget::moveEvent(event);
     if (initialGeometry_ && geometry().topLeft() != initialGeometry_->topLeft()) {
@@ -554,7 +585,7 @@ void FloatingPinWindow::moveEvent(QMoveEvent *event) {
             initialGeometry_->moveTopLeft(QPoint());
             return;
         }
-        keepPin();
+        checkPinGeometry(geometry());
     }
 }
 
@@ -563,7 +594,11 @@ void FloatingPinWindow::resizeEvent(QResizeEvent *event) {
     layoutOverlays();
     if (!snapping_) {
         if (initialGeometry_ && size() != initialGeometry_->size()) {
-            keepPin();
+            if (placing_) {
+                initialGeometry_->setSize(size());
+            } else {
+                checkPinGeometry(geometry());
+            }
         }
         snapTimer_.start(kSnapDelayMs);
     }
@@ -647,11 +682,22 @@ void FloatingPinWindow::mouseMoveEvent(QMouseEvent *event) {
             if (delta.isNull()) {
                 return;
             }
+            bool untrackedMove = !edges && initialGeometry_ &&
+                                 QGuiApplication::platformName().startsWith(QStringLiteral("wayland"));
+#if defined(GIPIN_HAVE_DBUS)
+            untrackedMove = untrackedMove && baselineGeometry_.isEmpty();
+#endif
+            // Without a KWin baseline, distance is unknowable after startSystemMove().
+            if (untrackedMove &&
+                !changedEnough(*initialGeometry_, drag_->geometry.translated(delta))) {
+                return;
+            }
+            placing_ = false;
             drag_->manual = true;
             QWindow *handle = windowHandle();
             if (handle && (edges ? handle->startSystemResize(edges) : handle->startSystemMove())) {
                 // Wayland does not expose global positions for top-level windows.
-                if (!edges && QGuiApplication::platformName().startsWith(QStringLiteral("wayland"))) {
+                if (untrackedMove) {
                     keepPin();
                 }
                 drag_.reset();

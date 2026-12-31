@@ -306,11 +306,32 @@ private slots:
     void positionedPinClosesAfterInitialPlacement() {
         QPixmap pm(320, 320);
         pm.fill(Qt::blue);
-        gipin::FloatingPinWindow pin(pm, 1.0, QRect(150, 150, 320, 320 + gipin::kToolbarHeight));
+        // A square placement needs an initial aspect correction for the toolbar.
+        gipin::FloatingPinWindow pin(pm, 1.0, QRect(150, 150, 320, 320));
         pin.setAttribute(Qt::WA_DeleteOnClose, false);
         pin.show();
         QVERIFY(QTest::qWaitForWindowExposed(&pin));
         QTRY_VERIFY_WITH_TIMEOUT(!pin.isVisible(), 4000);
+    }
+
+    void pinChangesUseFivePercentOfVisibleSize() {
+        QPixmap pm(400, 168);
+        pm.fill(Qt::blue);
+        gipin::FloatingPinWindow small(pm), moved(pm), resized(pm);
+        for (auto *pin : {&small, &moved, &resized}) {
+            pin->setAttribute(Qt::WA_DeleteOnClose, false);
+            pin->setFadeDelayMs(250);
+            pin->show();
+            QCOMPARE(pin->contentsRect().size(), QSize(400, 200));
+        }
+        small.move(small.pos() + QPoint(19, -9));
+        small.resize(small.size() + QSize(19, 9));
+        moved.move(moved.pos() - QPoint(10, 0));
+        moved.move(moved.pos() - QPoint(10, 0));
+        resized.resize(resized.size() - QSize(0, 10));
+        QTRY_VERIFY_WITH_TIMEOUT(!small.isVisible(), 2500);
+        QVERIFY(moved.isVisible());
+        QVERIFY(resized.isVisible());
     }
 
     void onlyMovedOrResizedPinsSurviveFade() {
