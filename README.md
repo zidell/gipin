@@ -148,4 +148,4 @@ ctest --test-dir build-rel --output-on-failure
 
 ## 라이선스
 
-[GNU General Public License v3.0](LICENSE)
+[PolyForm Perimeter License 1.0.0](LICENSE). 소스를 보고, 개인이나 업무용으로 쓰고 고칠 수 있지만, Gipin과 경쟁하는 제품으로는 무료로도 배포할 수 없습니다. 이 라이선스로 바꾸기 전에 공개한 커밋과 릴리스는 GPLv3입니다.
